@@ -1,6 +1,6 @@
 # Lumadeck screen protocol, version 1
 
-Status: draft. Everything in sections 2 to 8 is built. The CLI, forwarding by the player and the gateway are not. This document is the contract between the screen service and its clients (CLI, desktop, phone, and optionally the player service). "Proposed" marks a choice that is not confirmed.
+Status: draft. Everything in sections 2 to 8 is built. So is the CLI. Forwarding by the player and the gateway are not. This document is the contract between the screen service and its clients (CLI, desktop, phone, and optionally the player service). "Proposed" marks a choice that is not confirmed.
 
 ## 1. Who talks to whom
 
@@ -120,9 +120,11 @@ An animation is one GIF file. It is data only, the service never runs anything f
     lumadeck-screenctl status
     lumadeck-screenctl mode auto
     lumadeck-screenctl anim list
-    lumadeck-screenctl anim add rain.gif
+    lumadeck-screenctl anim add rain.gif [name]
     lumadeck-screenctl anim use rain
     lumadeck-screenctl anim rm rain
+
+Without a name, `add` uses the file name in lower case with spaces as `-`. `-socket <path>` before the command picks another socket.
 
 ## 10. Desktop and phone
 

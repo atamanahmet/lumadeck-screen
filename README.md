@@ -14,9 +14,10 @@ Build on the PC in PowerShell, then copy the binary and the service file:
 
     $env:GOOS="linux"; $env:GOARCH="arm"; $env:GOARM="6"; $env:CGO_ENABLED="0"
     go build -ldflags "-s -w" -o bin/lumadeck-screen ./cmd/lumadeck-screen
-    scp bin/lumadeck-screen scripts/lumadeck-screen.service user@host:~/
+    go build -ldflags "-s -w" -o bin/lumadeck-screenctl ./cmd/lumadeck-screenctl
+    scp bin/lumadeck-screen bin/lumadeck-screenctl scripts/lumadeck-screen.service user@host:~/
 
-On the Pi run `chmod +x ~/lumadeck-screen`. `sudo apt install fonts-dejavu-core` is optional, a built-in font is used without it.
+On the Pi run `chmod +x ~/lumadeck-screen ~/lumadeck-screenctl`. `sudo apt install fonts-dejavu-core` is optional, a built-in font is used without it.
 
 Create `~/.config/lumadeck/screen.json` with the pins of your wiring (BCM numbers):
 
@@ -69,7 +70,16 @@ A wrong config or a panel that cannot be driven cannot be shown on the screen. R
 
 ## Control
 
-Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). Animations are GIF files, installed over the same socket: at most 240x240, 4 MiB and 200 frames each, 100 files and 100 MiB in all. There is no CLI yet.
+Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). Animations are GIF files, installed over the same socket: at most 240x240, 4 MiB and 200 frames each, 100 files and 100 MiB in all.
+
+From the Pi, with the service running:
+
+    ~/lumadeck-screenctl status
+    ~/lumadeck-screenctl mode auto
+    ~/lumadeck-screenctl anim add rain.gif
+    ~/lumadeck-screenctl anim use rain
+    ~/lumadeck-screenctl anim list
+    ~/lumadeck-screenctl anim rm rain
 
 ## Tests
 
