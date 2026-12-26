@@ -80,6 +80,39 @@ func TestRunner_ShowsEachProblemAndReconnectsSlower(t *testing.T) {
 	}
 }
 
+func TestRunner_BadDataAfterAnEventStillReconnectsSlower(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	out := &sink{}
+	var waits []time.Duration
+	reports := 0
+	err := Runner{
+		Dial: func(context.Context) (io.ReadWriteCloser, error) {
+			return connection{strings.NewReader(state + "junk\n")}, nil
+		},
+		Sink:   out,
+		Covers: out,
+		After: func(d time.Duration) <-chan time.Time {
+			waits = append(waits, d)
+			if len(waits) == 3 {
+				cancel()
+				return nil
+			}
+			done := make(chan time.Time, 1)
+			done <- time.Time{}
+			return done
+		},
+		Report: func(error) { reports++ },
+	}.Run(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []time.Duration{time.Second, 2 * time.Second, 4 * time.Second}
+	if !reflect.DeepEqual(waits, want) || reports != 1 {
+		t.Errorf("waits %v reports %d, want %v and 1", waits, reports, want)
+	}
+}
+
 func TestRunner_StopsWhenTheDisplayFails(t *testing.T) {
 	broken := errors.New("spi gone")
 	out := &sink{err: broken}

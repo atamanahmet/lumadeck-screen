@@ -51,7 +51,7 @@ func (r Runner) Run(ctx context.Context) error {
 		if ctx.Err() != nil {
 			return nil
 		}
-		if sink.heard {
+		if sink.heard && !errors.Is(err, protocol.ErrProtocol) {
 			wait, shown = firstWait, domain.Problem{}
 		}
 		found := problem(err)

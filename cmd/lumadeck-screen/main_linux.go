@@ -80,16 +80,21 @@ func run() error {
 		}
 		defer backlight.Close()
 	}
-	panel := st7789.New(spi, data, reset, time.Sleep, settings.Rotation)
-	if err := panel.Start(); err != nil {
-		return err
-	}
 	selection, err := statefile.Load(settings.StatePath)
 	if err != nil {
 		log.Print(err)
 	}
 	store, err := library.Open(settings.AnimationDir)
 	if err != nil {
+		return err
+	}
+	listener, err := server.Listen(settings.ControlPath)
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	panel := st7789.New(spi, data, reset, time.Sleep, settings.Rotation)
+	if err := panel.Start(); err != nil {
 		return err
 	}
 	options := screen.Options{
@@ -103,16 +108,11 @@ func run() error {
 	if backlight != nil {
 		options.Backlight = backlight
 	}
-	return serve(ctx, settings, screen.New(options), store, renderer)
+	return serve(ctx, settings, listener, screen.New(options), store, renderer)
 }
 
 // serve runs the control socket and the player follower until a signal or a failure.
-func serve(ctx context.Context, settings config.Config, target *screen.Screen, store *library.Library, covers app.Covers) error {
-	listener, err := server.Listen(settings.ControlPath)
-	if err != nil {
-		return err
-	}
-	defer listener.Close()
+func serve(ctx context.Context, settings config.Config, listener net.Listener, target *screen.Screen, store *library.Library, covers app.Covers) error {
 	if err := target.Start(); err != nil {
 		return err
 	}
@@ -147,6 +147,7 @@ func serve(ctx context.Context, settings config.Config, target *screen.Screen, s
 			}
 		})
 	}
+	var err error
 	select {
 	case <-ctx.Done():
 	case err = <-target.Failed():

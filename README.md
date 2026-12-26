@@ -55,6 +55,9 @@ Start at boot:
     cp ~/lumadeck-screen.service ~/.config/systemd/user/
     systemctl --user daemon-reload
     systemctl --user enable --now lumadeck-screen
+    sudo loginctl enable-linger $USER
+
+Without the last command the service starts only when you log in.
 
 When the player goes away the screen says so, and the program keeps trying to connect, waiting up to 30 seconds between tries.
 
