@@ -2,13 +2,16 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"log"
 	"net"
 	"os"
+	"os/signal"
 	"path/filepath"
+	"syscall"
 	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/app"
@@ -28,6 +31,8 @@ func main() {
 }
 
 func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return err
@@ -62,9 +67,9 @@ func run() error {
 	if err := panel.Start(); err != nil {
 		return err
 	}
+	var backlight *gpio.Pin
 	if settings.BacklightPin != nil {
-		backlight, err := gpio.Open(*settings.BacklightPin)
-		if err != nil {
+		if backlight, err = gpio.Open(*settings.BacklightPin); err != nil {
 			return err
 		}
 		defer backlight.Close()
@@ -77,7 +82,10 @@ func run() error {
 		return err
 	}
 
-	err = follow(settings.SocketPath, panel, renderer)
+	err = follow(ctx, settings.SocketPath, panel, renderer)
+	if ctx.Err() != nil {
+		return turnOff(panel, renderer, backlight)
+	}
 	if err == nil {
 		err = errors.New("player closed the connection")
 	}
@@ -87,11 +95,22 @@ func run() error {
 	return err
 }
 
-func follow(socket string, display app.Display, renderer app.Renderer) error {
-	connection, err := net.Dial("unix", socket)
+// turnOff blanks the panel and switches the backlight off. The backlight may be nil.
+func turnOff(panel *st7789.Panel, renderer *render.Renderer, backlight *gpio.Pin) error {
+	err := panel.Show(renderer.Message(""))
+	if backlight != nil {
+		err = errors.Join(err, backlight.Set(false))
+	}
+	return err
+}
+
+func follow(ctx context.Context, socket string, display app.Display, renderer app.Renderer) error {
+	var dialer net.Dialer
+	connection, err := dialer.DialContext(ctx, "unix", socket)
 	if err != nil {
 		return fmt.Errorf("connect to player: %w", err)
 	}
 	defer connection.Close()
+	defer context.AfterFunc(ctx, func() { connection.Close() })()
 	return app.Follow(connection, connection, display, renderer)
 }

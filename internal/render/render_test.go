@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"image"
 	"image/png"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
@@ -43,6 +45,20 @@ func TestRenderer_DrawsEveryState(t *testing.T) {
 		if picture := r.View(view, nil); picture.Bounds() != image.Rect(0, 0, Size, Size) || !lit(picture) {
 			t.Errorf("View(%+v) is empty or the wrong size", view)
 		}
+	}
+}
+
+func TestRenderer_DrawsHugeText(t *testing.T) {
+	r, err := New("missing.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	huge := strings.Repeat("i", 200_000)
+	view := domain.View{Status: huge, Drive: "ready", Number: 1, Tracks: []domain.Track{{Title: huge, Artist: huge}}}
+	start := time.Now()
+	r.View(view, nil)
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("View of huge text took %v", took)
 	}
 }
 

@@ -9,7 +9,10 @@ import (
 	"io"
 )
 
-const defaultFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+const (
+	defaultFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+	lastPin     = 27
+)
 
 // Config is the checked settings. A nil BacklightPin means no backlight control.
 type Config struct {
@@ -39,16 +42,19 @@ func Parse(text []byte, runtimeDir string) (Config, error) {
 	switch {
 	case c.DCPin == nil || c.ResetPin == nil:
 		return Config{}, errors.New("dc_pin and reset_pin are required")
-	case *c.DCPin < 0 || *c.ResetPin < 0 || (c.BacklightPin != nil && *c.BacklightPin < 0):
-		return Config{}, errors.New("a pin must not be negative")
-	case c.SPIPort < 0 || c.SPIDevice < 0:
-		return Config{}, errors.New("spi_port and spi_device must not be negative")
+	case c.SPIPort != 0:
+		return Config{}, errors.New("spi_port must be 0, the other port uses the DAC pins")
+	case c.SPIDevice != 0 && c.SPIDevice != 1:
+		return Config{}, errors.New("spi_device must be 0 or 1")
 	case c.SPIMode < 0 || c.SPIMode > 3:
 		return Config{}, errors.New("spi_mode must be 0 to 3")
 	case c.SPISpeedHz <= 0:
 		return Config{}, errors.New("spi_speed_hz must be positive")
 	case c.Rotation != 0 && c.Rotation != 90 && c.Rotation != 180 && c.Rotation != 270:
 		return Config{}, errors.New("rotation must be 0, 90, 180 or 270")
+	}
+	if err := c.checkPins(); err != nil {
+		return Config{}, err
 	}
 	if c.SocketPath != "" {
 		return c, nil
@@ -58,4 +64,28 @@ func Parse(text []byte, runtimeDir string) (Config, error) {
 	}
 	c.SocketPath = runtimeDir + "/lumadeck/player.sock"
 	return c, nil
+}
+
+// checkPins refuses pins that are off the header, taken by other hardware or used twice.
+func (c Config) checkPins() error {
+	taken := map[int]string{
+		0: "the ID EEPROM", 1: "the ID EEPROM",
+		7: "SPI", 8: "SPI", 9: "SPI", 10: "SPI", 11: "SPI",
+		14: "the serial port", 15: "the serial port",
+		18: "the DAC", 19: "the DAC", 20: "the DAC", 21: "the DAC",
+	}
+	pins := []int{*c.DCPin, *c.ResetPin}
+	if c.BacklightPin != nil {
+		pins = append(pins, *c.BacklightPin)
+	}
+	for _, pin := range pins {
+		if pin < 0 || pin > lastPin {
+			return fmt.Errorf("pin %d is not between 0 and %d", pin, lastPin)
+		}
+		if owner, ok := taken[pin]; ok {
+			return fmt.Errorf("pin %d is used by %s", pin, owner)
+		}
+		taken[pin] = "another setting"
+	}
+	return nil
 }

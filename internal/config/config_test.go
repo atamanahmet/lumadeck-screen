@@ -3,7 +3,7 @@ package config
 import "testing"
 
 func TestParse_DefaultsTheSocket(t *testing.T) {
-	got, err := Parse([]byte(`{"dc_pin":1,"reset_pin":2}`), "/run/user/1000")
+	got, err := Parse([]byte(`{"dc_pin":24,"reset_pin":25}`), "/run/user/1000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -15,14 +15,21 @@ func TestParse_DefaultsTheSocket(t *testing.T) {
 func TestParse_RefusesBadConfigs(t *testing.T) {
 	for _, text := range []string{
 		`{}`,
-		`{"dc_pin":1}`,
-		`{"dc_pin":"1","reset_pin":2}`,
-		`{"dc_pin":-1,"reset_pin":2}`,
-		`{"dc_pin":1,"reset_pin":2,"rotation":45}`,
-		`{"dc_pin":1,"reset_pin":2,"spi_mode":4}`,
-		`{"dc_pin":1,"reset_pin":2,"colour":1}`,
-		`{"dc_pin":1,"reset_pin":2} x`,
+		`{"dc_pin":24}`,
+		`{"dc_pin":"24","reset_pin":25}`,
+		`{"dc_pin":-1,"reset_pin":25}`,
+		`{"dc_pin":24,"reset_pin":25,"rotation":45}`,
+		`{"dc_pin":24,"reset_pin":25,"spi_mode":4}`,
+		`{"dc_pin":24,"reset_pin":25,"colour":1}`,
+		`{"dc_pin":24,"reset_pin":25} x`,
 		`[]`,
+		`{"dc_pin":14,"reset_pin":25}`,
+		`{"dc_pin":24,"reset_pin":20}`,
+		`{"dc_pin":18,"reset_pin":25}`,
+		`{"dc_pin":24,"reset_pin":10}`,
+		`{"dc_pin":24,"reset_pin":24}`,
+		`{"dc_pin":24,"reset_pin":25,"backlight_pin":28}`,
+		`{"dc_pin":24,"reset_pin":25,"spi_port":1}`,
 	} {
 		if _, err := Parse([]byte(text), "/r"); err == nil {
 			t.Errorf("Parse(%s) = nil error", text)

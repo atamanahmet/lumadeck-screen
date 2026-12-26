@@ -22,13 +22,19 @@ Create `~/.config/lumadeck/screen.json` with the pins of your wiring (BCM number
 
     {"dc_pin": <n>, "reset_pin": <n>, "backlight_pin": <n>}
 
-Do not use GPIO 18, 19 or 21, the DAC uses them.
+Wiring:
+
+- Wire with the power off.
+- GPIO pins take 3.3 V only. 5 V on a pin can destroy the Pi.
+- A GPIO pin cannot power a backlight LED. Check that the `BL` pin of your module only switches it. If unsure, wire it to 3.3 V and leave `backlight_pin` out.
+
+The config refuses pins used by the DAC (18 to 21), SPI (7 to 11), the serial port (14, 15) and the ID EEPROM (0, 1). Free to use: 2 to 6, 12, 13, 16, 17 and 22 to 27.
 
 | Key | Default | Meaning |
 |---|---|---|
 | `dc_pin`, `reset_pin` | required | data/command and reset pins |
 | `backlight_pin` | none | leave out when the backlight is wired to power |
-| `spi_port`, `spi_device` | 0, 0 | SPI bus and chip select |
+| `spi_port`, `spi_device` | 0, 0 | port must be 0, chip select 0 or 1 |
 | `spi_mode` | 0 | use 3 for modules without a CS pin |
 | `spi_speed_hz` | 40000000 | lower it if the picture is broken |
 | `rotation` | 0 | 0, 90, 180 or 270, clockwise |

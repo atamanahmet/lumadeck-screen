@@ -28,6 +28,7 @@ const (
 	margin       = 8
 	barTop       = 201
 	barHeight    = 5
+	maxRunes     = 100
 )
 
 var (
@@ -141,13 +142,14 @@ func (r *Renderer) View(view domain.View, cover image.Image) *image.RGBA {
 	text(picture, Size-margin-font.MeasureString(r.small, right).Ceil(), bottom, right, r.small, grey)
 
 	if view.Status != "playing" {
+		status := limit(view.Status)
 		top := margin + r.small.Metrics().Ascent.Ceil()
 		for dx := -2; dx <= 2; dx++ {
 			for dy := -2; dy <= 2; dy++ {
-				text(picture, margin+dx, top+dy, view.Status, r.small, black)
+				text(picture, margin+dx, top+dy, status, r.small, black)
 			}
 		}
-		text(picture, margin, top, view.Status, r.small, accent)
+		text(picture, margin, top, status, r.small, accent)
 	}
 	return picture
 }
@@ -160,6 +162,15 @@ func blank() *image.RGBA {
 
 func fill(picture *image.RGBA, area image.Rectangle, c color.RGBA) {
 	draw.Draw(picture, area, image.NewUniform(c), image.Point{}, draw.Src)
+}
+
+// limit cuts text that is far wider than the panel, so measuring stays cheap.
+func limit(s string) string {
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	return string(runes[:maxRunes]) + "..."
 }
 
 func text(picture *image.RGBA, x, baseline int, s string, face font.Face, c color.RGBA) {
@@ -175,6 +186,7 @@ func centre(picture *image.RGBA, middle int, s string, face font.Face, c color.R
 }
 
 func fit(s string, face font.Face, width int) string {
+	s = limit(s)
 	if font.MeasureString(face, s).Ceil() <= width {
 		return s
 	}
