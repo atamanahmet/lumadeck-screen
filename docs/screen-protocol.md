@@ -1,6 +1,6 @@
 # Lumadeck screen protocol, version 1
 
-Status: draft. Everything in sections 2 to 8 is built. So is the CLI. Forwarding by the player and the gateway are not. This document is the contract between the screen service and its clients (CLI, desktop, phone, and optionally the player service). "Proposed" marks a choice that is not confirmed.
+Status: draft. Everything in sections 2 to 8 is built. So is the CLI. The gateway is not. This document is the contract between the screen service and its clients (CLI, desktop, phone). "Proposed" marks a choice that is not confirmed.
 
 ## 1. Who talks to whom
 
@@ -9,12 +9,11 @@ The screen service owns the panel. It never needs `lumadeck-hifi` to run.
 | Setup | Clients connect to | Screen reads the player |
 |---|---|---|
 | Screen alone | screen socket | no, `player` is off in its config |
-| Screen and player, now | screen socket and player socket | yes |
-| Screen behind the player, later | player socket only | yes |
+| Screen and player | screen socket and player socket | yes |
 
-In the third setup the player service forwards every line whose `cmd` starts with `screen.` or `anim.` to the screen socket, and passes replies and events back. It is turned on by a setting in the player, off by default. The messages do not change, so a client needs no second code path.
+With a player, a client opens both sockets. The player does not forward to the screen. One connection for both is the job of the gateway, see section 10.
 
-The dependency goes one way. The screen may read the player, and the player may forward to the screen, but each one starts and works without the other.
+The dependency goes one way. The screen may read the player, but each one starts and works without the other.
 
 ## 2. Transport and framing
 
