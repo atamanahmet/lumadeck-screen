@@ -55,7 +55,9 @@ type Options struct {
 
 // Screen holds the mode and the latest player news. It is safe for concurrent use.
 type Screen struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// choosing lets one selection be loaded or dropped at a time.
+	choosing sync.Mutex
 	options  Options
 	mode     domain.Mode
 	link     domain.PlayerLink
@@ -114,6 +116,8 @@ func (s *Screen) Start() error {
 
 // Select loads, saves and shows an animation. The mode stays as it is.
 func (s *Screen) Select(name string) error {
+	s.choosing.Lock()
+	defer s.choosing.Unlock()
 	frames, err := s.options.Load(name)
 	if err != nil {
 		return err
@@ -129,6 +133,8 @@ func (s *Screen) Select(name string) error {
 
 // Forget drops the animation when it is the selected one.
 func (s *Screen) Forget(name string) error {
+	s.choosing.Lock()
+	defer s.choosing.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if name != s.name {

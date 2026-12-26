@@ -107,6 +107,36 @@ func TestScreen_StepsThroughAnimation(t *testing.T) {
 	}
 }
 
+func TestScreen_ForgetWaitsForARunningSelect(t *testing.T) {
+	loading, release := make(chan struct{}), make(chan struct{})
+	s := New(Options{
+		Display:  &fake{},
+		Renderer: &fake{},
+		Load: func(string) (Frames, error) {
+			close(loading)
+			<-release
+			return &frames{}, nil
+		},
+		Save: func(domain.Selection) error { return nil },
+	})
+	selected, forgotten := make(chan error), make(chan error)
+	go func() { selected <- s.Select("rain") }()
+	<-loading
+	go func() { forgotten <- s.Forget("rain") }()
+	select {
+	case <-forgotten:
+		t.Fatal("Forget() did not wait")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(release)
+	if err := errors.Join(<-selected, <-forgotten); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.State().Animation; got != "" {
+		t.Errorf("animation %q stays selected", got)
+	}
+}
+
 func TestScreen_WithoutPlayer(t *testing.T) {
 	s := build(&fake{}, false, domain.ModeNowPlaying)
 	if err := s.Start(); err != nil {

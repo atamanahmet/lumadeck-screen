@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/atamanahmet/lumadeck-screen/internal/atomicfile"
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
 
@@ -42,12 +43,5 @@ func Save(path string, selection domain.Selection) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("make state folder: %w", err)
 	}
-	temporary := path + ".tmp"
-	if err := os.WriteFile(temporary, data, 0o600); err != nil {
-		return fmt.Errorf("write state: %w", err)
-	}
-	if err := os.Rename(temporary, path); err != nil {
-		return fmt.Errorf("replace state: %w", err)
-	}
-	return nil
+	return atomicfile.Write(path+".tmp", path, data)
 }

@@ -5,13 +5,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/animation"
+	"github.com/atamanahmet/lumadeck-screen/internal/atomicfile"
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
 
@@ -100,11 +100,7 @@ func (u *Upload) Finish() (domain.Animation, error) {
 	if err != nil {
 		return domain.Animation{}, err
 	}
-	temporary := filepath.Join(l.folder, uploadFile)
-	if err := os.WriteFile(temporary, data, 0o600); err != nil {
-		return domain.Animation{}, fmt.Errorf("write animation: %w", err)
-	}
-	if err := os.Rename(temporary, l.path(u.name)); err != nil {
+	if err := atomicfile.Write(filepath.Join(l.folder, uploadFile), l.path(u.name), data); err != nil {
 		return domain.Animation{}, fmt.Errorf("install animation: %w", err)
 	}
 	installed := describe(u.name, data, info)
