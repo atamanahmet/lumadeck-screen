@@ -38,7 +38,10 @@ The config refuses pins used by the DAC (18 to 21), SPI (7 to 11), the serial po
 | `spi_mode` | 0 | use 3 for modules without a CS pin |
 | `spi_speed_hz` | 40000000 | at most 62500000, lower it if the picture is broken |
 | `rotation` | 0 | 0, 90, 180 or 270, clockwise |
+| `player` | true | false runs the screen without `lumadeck-hifi` |
 | `socket_path` | `$XDG_RUNTIME_DIR/lumadeck/player.sock` | player socket |
+| `control_socket_path` | `$XDG_RUNTIME_DIR/lumadeck/screen.sock` | socket for clients of the screen |
+| `state_path` | `~/.local/share/lumadeck/screen-state.json` | keeps the mode over a restart |
 | `font_path` | DejaVu Sans | a built-in font is used when the file is missing |
 
 Run by hand, as the same user as `lumadeckd`:
@@ -62,6 +65,10 @@ When the player goes away the screen says so, and the program keeps trying to co
 | Audio player down, Playback error | the player reports why playback stopped |
 
 A wrong config or a panel that cannot be driven cannot be shown on the screen. Read it with `journalctl --user -u lumadeck-screen`.
+
+## Control
+
+Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). There is no CLI yet, and no animations yet: a still picture stands in for them.
 
 ## Tests
 

@@ -18,21 +18,25 @@ const (
 
 // Config is the checked settings. A nil BacklightPin means no backlight control.
 type Config struct {
-	DCPin        *int   `json:"dc_pin"`
-	ResetPin     *int   `json:"reset_pin"`
-	BacklightPin *int   `json:"backlight_pin"`
-	SPIPort      int    `json:"spi_port"`
-	SPIDevice    int    `json:"spi_device"`
-	SPIMode      int    `json:"spi_mode"`
-	SPISpeedHz   int    `json:"spi_speed_hz"`
-	Rotation     int    `json:"rotation"`
-	SocketPath   string `json:"socket_path"`
-	FontPath     string `json:"font_path"`
+	DCPin        *int `json:"dc_pin"`
+	ResetPin     *int `json:"reset_pin"`
+	BacklightPin *int `json:"backlight_pin"`
+	SPIPort      int  `json:"spi_port"`
+	SPIDevice    int  `json:"spi_device"`
+	SPIMode      int  `json:"spi_mode"`
+	SPISpeedHz   int  `json:"spi_speed_hz"`
+	Rotation     int  `json:"rotation"`
+	// Player turns following the player on. It is on unless set to false.
+	Player      bool   `json:"player"`
+	SocketPath  string `json:"socket_path"`
+	ControlPath string `json:"control_socket_path"`
+	StatePath   string `json:"state_path"`
+	FontPath    string `json:"font_path"`
 }
 
 // Parse checks the config text. Unknown keys are an error.
-func Parse(text []byte, runtimeDir string) (Config, error) {
-	c := Config{SPISpeedHz: 40_000_000, FontPath: defaultFont}
+func Parse(text []byte, runtimeDir, home string) (Config, error) {
+	c := Config{SPISpeedHz: 40_000_000, FontPath: defaultFont, Player: true}
 	decoder := json.NewDecoder(bytes.NewReader(text))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&c); err != nil {
@@ -58,13 +62,18 @@ func Parse(text []byte, runtimeDir string) (Config, error) {
 	if err := c.checkPins(); err != nil {
 		return Config{}, err
 	}
-	if c.SocketPath != "" {
-		return c, nil
+	if c.StatePath == "" {
+		c.StatePath = home + "/.local/share/lumadeck/screen-state.json"
 	}
-	if runtimeDir == "" {
-		return Config{}, errors.New("XDG_RUNTIME_DIR is not set, set socket_path")
+	if runtimeDir == "" && (c.ControlPath == "" || (c.Player && c.SocketPath == "")) {
+		return Config{}, errors.New("XDG_RUNTIME_DIR is not set, set socket_path and control_socket_path")
 	}
-	c.SocketPath = runtimeDir + "/lumadeck/player.sock"
+	if c.SocketPath == "" {
+		c.SocketPath = runtimeDir + "/lumadeck/player.sock"
+	}
+	if c.ControlPath == "" {
+		c.ControlPath = runtimeDir + "/lumadeck/screen.sock"
+	}
 	return c, nil
 }
 

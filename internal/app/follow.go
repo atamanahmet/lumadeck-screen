@@ -13,22 +13,21 @@ import (
 	"github.com/atamanahmet/lumadeck-screen/internal/protocol"
 )
 
-// Display shows a picture.
-type Display interface {
-	Show(*image.RGBA) error
+// Sink takes what was learned about the player. An error ends following.
+type Sink interface {
+	Playing(view domain.View, cover image.Image) error
+	Lost(problem domain.Problem) error
 }
 
-// Renderer turns a view into a picture.
-type Renderer interface {
-	View(view domain.View, cover image.Image) *image.RGBA
+// Covers turns cover data into a picture, nil when it cannot be used.
+type Covers interface {
 	Cover(data []byte) image.Image
-	Message(text string) *image.RGBA
 }
 
 type follower struct {
 	writer   io.Writer
-	display  Display
-	renderer Renderer
+	sink     Sink
+	covers   Covers
 	view     domain.View
 	cover    image.Image
 	coverKey domain.CoverKey
@@ -37,13 +36,13 @@ type follower struct {
 	sent    int
 }
 
-// Follow draws each change until the player closes the connection.
-func Follow(r io.Reader, w io.Writer, display Display, renderer Renderer) error {
+// Follow passes on each change until the player closes the connection.
+func Follow(r io.Reader, w io.Writer, sink Sink, covers Covers) error {
 	f := &follower{
-		writer:   w,
-		display:  display,
-		renderer: renderer,
-		view:     domain.NewView(),
+		writer: w,
+		sink:   sink,
+		covers: covers,
+		view:   domain.NewView(),
 	}
 	subscribeID, err := f.send("subscribe")
 	if err != nil {
@@ -103,7 +102,7 @@ func (f *follower) handle(line []byte, subscribeID string) error {
 	if err != nil {
 		return err
 	}
-	return f.display.Show(f.renderer.View(f.view, f.cover))
+	return f.sink.Playing(f.view, f.cover)
 }
 
 func (f *follower) event(m protocol.Message) error {
@@ -134,6 +133,6 @@ func (f *follower) reply(m protocol.Message) (bool, error) {
 	if err != nil || data == nil {
 		return false, err
 	}
-	f.cover = f.renderer.Cover(data)
+	f.cover = f.covers.Cover(data)
 	return true, nil
 }

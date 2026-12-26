@@ -11,15 +11,20 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/app"
 	"github.com/atamanahmet/lumadeck-screen/internal/config"
+	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 	"github.com/atamanahmet/lumadeck-screen/internal/gpio"
 	"github.com/atamanahmet/lumadeck-screen/internal/render"
+	"github.com/atamanahmet/lumadeck-screen/internal/screen"
+	"github.com/atamanahmet/lumadeck-screen/internal/server"
 	"github.com/atamanahmet/lumadeck-screen/internal/spidev"
 	"github.com/atamanahmet/lumadeck-screen/internal/st7789"
+	"github.com/atamanahmet/lumadeck-screen/internal/statefile"
 )
 
 // main exits with an error when the panel cannot be used. The service manager starts it again.
@@ -43,7 +48,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	settings, err := config.Parse(text, os.Getenv("XDG_RUNTIME_DIR"))
+	settings, err := config.Parse(text, os.Getenv("XDG_RUNTIME_DIR"), home)
 	if err != nil {
 		return err
 	}
@@ -78,36 +83,65 @@ func run() error {
 	if err := panel.Start(); err != nil {
 		return err
 	}
-	if err := panel.Show(renderer.Message("Connecting")); err != nil {
-		return err
+	mode, err := statefile.Load(settings.StatePath)
+	if err != nil {
+		log.Print(err)
 	}
-	if backlight != nil {
-		if err := backlight.Set(true); err != nil {
-			return err
-		}
-	}
-
-	runner := app.Runner{
-		Dial: func(ctx context.Context) (io.ReadWriteCloser, error) {
-			var dialer net.Dialer
-			return dialer.DialContext(ctx, "unix", settings.SocketPath)
-		},
+	options := screen.Options{
 		Display:  panel,
 		Renderer: renderer,
-		After:    time.After,
-		Report:   func(err error) { log.Print(err) },
+		Player:   settings.Player,
+		Mode:     mode,
+		Save:     func(m domain.Mode) error { return statefile.Save(settings.StatePath, m) },
 	}
-	if err := runner.Run(ctx); err != nil {
-		return err
+	if backlight != nil {
+		options.Backlight = backlight
 	}
-	return turnOff(panel, renderer, backlight)
+	return serve(ctx, settings, screen.New(options), renderer)
 }
 
-// turnOff blanks the panel and switches the backlight off. The backlight may be nil.
-func turnOff(panel *st7789.Panel, renderer *render.Renderer, backlight *gpio.Pin) error {
-	err := panel.Show(renderer.Message(""))
-	if backlight != nil {
-		err = errors.Join(err, backlight.Set(false))
+// serve runs the control socket and the player follower until a signal or a failure.
+func serve(ctx context.Context, settings config.Config, target *screen.Screen, covers app.Covers) error {
+	listener, err := server.Listen(settings.ControlPath)
+	if err != nil {
+		return err
 	}
-	return err
+	defer listener.Close()
+	if err := target.Start(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	failures := make(chan error, 2)
+	var tasks sync.WaitGroup
+	tasks.Go(func() {
+		if err := server.Serve(ctx, listener, target); err != nil {
+			failures <- err
+		}
+	})
+	if settings.Player {
+		runner := app.Runner{
+			Dial: func(ctx context.Context) (io.ReadWriteCloser, error) {
+				var dialer net.Dialer
+				return dialer.DialContext(ctx, "unix", settings.SocketPath)
+			},
+			Sink:   target,
+			Covers: covers,
+			After:  time.After,
+			Report: func(err error) { log.Print(err) },
+		}
+		tasks.Go(func() {
+			if err := runner.Run(ctx); err != nil {
+				failures <- err
+			}
+		})
+	}
+	select {
+	case <-ctx.Done():
+	case err = <-target.Failed():
+	case err = <-failures:
+	}
+	cancel()
+	tasks.Wait()
+	return errors.Join(err, target.Off())
 }

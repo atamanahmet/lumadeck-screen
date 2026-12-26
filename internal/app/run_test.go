@@ -14,21 +14,19 @@ import (
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
 
-type screen struct {
+type sink struct {
 	messages []string
 	err      error
 }
 
-func (s *screen) Message(text string) *image.RGBA {
-	s.messages = append(s.messages, text)
-	return nil
+func (s *sink) Playing(domain.View, image.Image) error { return nil }
+
+func (s *sink) Lost(problem domain.Problem) error {
+	s.messages = append(s.messages, problem.Message)
+	return s.err
 }
 
-func (s *screen) View(domain.View, image.Image) *image.RGBA { return nil }
-
-func (s *screen) Cover([]byte) image.Image { return nil }
-
-func (s *screen) Show(*image.RGBA) error { return s.err }
+func (s *sink) Cover([]byte) image.Image { return nil }
 
 type connection struct{ io.Reader }
 
@@ -46,7 +44,7 @@ func TestRunner_ShowsEachProblemAndReconnectsSlower(t *testing.T) {
 		func() (io.ReadWriteCloser, error) { return connection{strings.NewReader("junk\n")}, nil },
 		func() (io.ReadWriteCloser, error) { return connection{strings.NewReader(state)}, nil },
 	}
-	out := &screen{}
+	out := &sink{}
 	var waits []time.Duration
 	reports := 0
 	err := Runner{
@@ -55,8 +53,8 @@ func TestRunner_ShowsEachProblemAndReconnectsSlower(t *testing.T) {
 			answers = answers[1:]
 			return answer()
 		},
-		Display:  out,
-		Renderer: out,
+		Sink:   out,
+		Covers: out,
 		After: func(d time.Duration) <-chan time.Time {
 			waits = append(waits, d)
 			if len(answers) == 0 {
@@ -84,11 +82,11 @@ func TestRunner_ShowsEachProblemAndReconnectsSlower(t *testing.T) {
 
 func TestRunner_StopsWhenTheDisplayFails(t *testing.T) {
 	broken := errors.New("spi gone")
-	out := &screen{err: broken}
+	out := &sink{err: broken}
 	err := Runner{
-		Dial:     func(context.Context) (io.ReadWriteCloser, error) { return nil, errors.New("refused") },
-		Display:  out,
-		Renderer: out,
+		Dial:   func(context.Context) (io.ReadWriteCloser, error) { return nil, errors.New("refused") },
+		Sink:   out,
+		Covers: out,
 	}.Run(context.Background())
 	if !errors.Is(err, broken) {
 		t.Errorf("Run() = %v, want %v", err, broken)
