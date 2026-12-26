@@ -48,6 +48,34 @@ func TestRenderer_DrawsEveryState(t *testing.T) {
 	}
 }
 
+func TestRenderer_ShowsPlaybackError(t *testing.T) {
+	r, err := New("missing.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := domain.View{Status: "stopped", Drive: "ready"}
+	plain := r.View(view, nil)
+	view.ErrorCode = "internal"
+	if bytes.Equal(plain.Pix, r.View(view, nil).Pix) {
+		t.Error("a playback error does not change the picture")
+	}
+}
+
+func FuzzRenderer_Cover(f *testing.F) {
+	r, err := New("missing.ttf")
+	if err != nil {
+		f.Fatal(err)
+	}
+	var seed bytes.Buffer
+	if err := png.Encode(&seed, image.NewRGBA(image.Rect(0, 0, 3, 3))); err != nil {
+		f.Fatal(err)
+	}
+	f.Add(seed.Bytes())
+	f.Fuzz(func(t *testing.T, data []byte) {
+		r.Cover(data)
+	})
+}
+
 func TestRenderer_DrawsHugeText(t *testing.T) {
 	r, err := New("missing.ttf")
 	if err != nil {

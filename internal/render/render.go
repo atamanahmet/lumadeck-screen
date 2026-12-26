@@ -46,6 +46,19 @@ var driveText = map[string]string{
 	"not_answering": "Replug the drive",
 }
 
+// label is the text over the picture, empty while all is well and playing.
+func label(view domain.View) string {
+	switch {
+	case view.ErrorCode == "player_unavailable":
+		return "Audio player down"
+	case view.ErrorCode != "":
+		return "Playback error"
+	case view.Status == "playing":
+		return ""
+	}
+	return limit(view.Status)
+}
+
 // Renderer draws with one font in three sizes. It is not safe for concurrent use.
 type Renderer struct {
 	big, title, small font.Face
@@ -141,8 +154,7 @@ func (r *Renderer) View(view domain.View, cover image.Image) *image.RGBA {
 	}
 	text(picture, Size-margin-font.MeasureString(r.small, right).Ceil(), bottom, right, r.small, grey)
 
-	if view.Status != "playing" {
-		status := limit(view.Status)
+	if status := label(view); status != "" {
 		top := margin + r.small.Metrics().Ascent.Ceil()
 		for dx := -2; dx <= 2; dx++ {
 			for dy := -2; dy <= 2; dy++ {

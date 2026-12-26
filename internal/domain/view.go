@@ -23,6 +23,8 @@ type View struct {
 	AlbumArtist string
 	Release     string
 	HasCover    bool
+	// ErrorCode is why playback last stopped, empty when nothing failed.
+	ErrorCode string
 }
 
 // CoverKey names a cover. The zero value means no cover.

@@ -5,7 +5,7 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
+	"io"
 	"log"
 	"net"
 	"os"
@@ -22,7 +22,7 @@ import (
 	"github.com/atamanahmet/lumadeck-screen/internal/st7789"
 )
 
-// main exits with an error when the player goes away. The service manager starts it again.
+// main exits with an error when the panel cannot be used. The service manager starts it again.
 func main() {
 	log.SetFlags(0)
 	if err := run(); err != nil {
@@ -63,8 +63,8 @@ func run() error {
 		return err
 	}
 	defer reset.Close()
-	panel := st7789.New(spi, data, reset, time.Sleep, settings.Rotation)
-	if err := panel.Start(); err != nil {
+	renderer, err := render.New(settings.FontPath)
+	if err != nil {
 		return err
 	}
 	var backlight *gpio.Pin
@@ -73,26 +73,34 @@ func run() error {
 			return err
 		}
 		defer backlight.Close()
+	}
+	panel := st7789.New(spi, data, reset, time.Sleep, settings.Rotation)
+	if err := panel.Start(); err != nil {
+		return err
+	}
+	if err := panel.Show(renderer.Message("Connecting")); err != nil {
+		return err
+	}
+	if backlight != nil {
 		if err := backlight.Set(true); err != nil {
 			return err
 		}
 	}
-	renderer, err := render.New(settings.FontPath)
-	if err != nil {
+
+	runner := app.Runner{
+		Dial: func(ctx context.Context) (io.ReadWriteCloser, error) {
+			var dialer net.Dialer
+			return dialer.DialContext(ctx, "unix", settings.SocketPath)
+		},
+		Display:  panel,
+		Renderer: renderer,
+		After:    time.After,
+		Report:   func(err error) { log.Print(err) },
+	}
+	if err := runner.Run(ctx); err != nil {
 		return err
 	}
-
-	err = follow(ctx, settings.SocketPath, panel, renderer)
-	if ctx.Err() != nil {
-		return turnOff(panel, renderer, backlight)
-	}
-	if err == nil {
-		err = errors.New("player closed the connection")
-	}
-	if showErr := panel.Show(renderer.Message("Player offline")); showErr != nil {
-		return errors.Join(err, showErr)
-	}
-	return err
+	return turnOff(panel, renderer, backlight)
 }
 
 // turnOff blanks the panel and switches the backlight off. The backlight may be nil.
@@ -102,15 +110,4 @@ func turnOff(panel *st7789.Panel, renderer *render.Renderer, backlight *gpio.Pin
 		err = errors.Join(err, backlight.Set(false))
 	}
 	return err
-}
-
-func follow(ctx context.Context, socket string, display app.Display, renderer app.Renderer) error {
-	var dialer net.Dialer
-	connection, err := dialer.DialContext(ctx, "unix", socket)
-	if err != nil {
-		return fmt.Errorf("connect to player: %w", err)
-	}
-	defer connection.Close()
-	defer context.AfterFunc(ctx, func() { connection.Close() })()
-	return app.Follow(connection, connection, display, renderer)
 }

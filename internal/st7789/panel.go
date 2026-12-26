@@ -76,7 +76,7 @@ func (p *Panel) Start() error {
 	return nil
 }
 
-// Show sends a 240x240 picture.
+// Show sends a 240x240 picture. After a failed send the next picture is sent whole.
 func (p *Panel) Show(picture *image.RGBA) error {
 	if picture.Bounds() != image.Rect(0, 0, size, size) {
 		return fmt.Errorf("picture is %v, want 240x240", picture.Bounds())
@@ -86,6 +86,7 @@ func (p *Panel) Show(picture *image.RGBA) error {
 	if box.Empty() {
 		return nil
 	}
+	p.shown = nil
 	data := make([]byte, 0, box.Dx()*box.Dy()*3)
 	for y := box.Min.Y; y < box.Max.Y; y++ {
 		data = append(data, frame[y*stride+box.Min.X*3:y*stride+box.Max.X*3]...)

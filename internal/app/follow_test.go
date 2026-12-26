@@ -29,6 +29,8 @@ func (f *fake) View(view domain.View, cover image.Image) *image.RGBA {
 	return nil
 }
 
+func (f *fake) Message(string) *image.RGBA { return nil }
+
 func (f *fake) Cover(data []byte) image.Image { return image.NewUniform(nil) }
 
 func (f *fake) Show(*image.RGBA) error { return nil }

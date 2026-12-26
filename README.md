@@ -51,7 +51,17 @@ Start at boot:
     systemctl --user daemon-reload
     systemctl --user enable --now lumadeck-screen
 
-The program ends when the player goes away, and systemd starts it again after 5 seconds.
+When the player goes away the screen says so, and the program keeps trying to connect, waiting up to 30 seconds between tries.
+
+| On screen | Meaning |
+|---|---|
+| Connecting | just started, nothing from the player yet |
+| Player offline | cannot reach the player, or it closed the connection |
+| No player access | the socket belongs to another user |
+| Bad player data | the player sent something this version cannot read |
+| Audio player down, Playback error | the player reports why playback stopped |
+
+A wrong config or a panel that cannot be driven cannot be shown on the screen. Read it with `journalctl --user -u lumadeck-screen`.
 
 ## Tests
 

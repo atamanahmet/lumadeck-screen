@@ -14,6 +14,7 @@ const (
 	version = 1
 	// MaxLine is the longest line a client must accept.
 	MaxLine = 256 * 1024
+	maxTime = 100 * time.Hour
 )
 
 // ErrProtocol means the player sent something this client cannot use.
@@ -89,6 +90,9 @@ func state(view domain.View, data []byte) (domain.View, error) {
 		Volume     *int    `json:"volume"`
 		Shuffle    *bool   `json:"shuffle"`
 		Drive      *string `json:"drive"`
+		Error      *struct {
+			Code string `json:"code"`
+		} `json:"error"`
 	}
 	err := json.Unmarshal(data, &s)
 	if err != nil || s.Status == nil || s.PositionMS == nil || s.Volume == nil || s.Shuffle == nil || s.Drive == nil {
@@ -103,6 +107,10 @@ func state(view domain.View, data []byte) (domain.View, error) {
 	view.Volume = *s.Volume
 	view.Shuffle = *s.Shuffle
 	view.Drive = *s.Drive
+	view.ErrorCode = ""
+	if s.Error != nil {
+		view.ErrorCode = s.Error.Code
+	}
 	return view, nil
 }
 
@@ -153,6 +161,7 @@ func disc(view domain.View, data []byte) (domain.View, error) {
 	return view, nil
 }
 
+// milliseconds keeps a time from the player within 0 to maxTime.
 func milliseconds(ms int64) time.Duration {
-	return time.Duration(ms) * time.Millisecond
+	return time.Duration(min(max(ms, 0), maxTime.Milliseconds())) * time.Millisecond
 }

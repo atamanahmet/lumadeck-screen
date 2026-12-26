@@ -22,6 +22,7 @@ type Display interface {
 type Renderer interface {
 	View(view domain.View, cover image.Image) *image.RGBA
 	Cover(data []byte) image.Image
+	Message(text string) *image.RGBA
 }
 
 type follower struct {
