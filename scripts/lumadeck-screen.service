@@ -1,0 +1,13 @@
+[Unit]
+Description=lumadeck screen
+After=lumadeckd.service
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/lumadeck-screen
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,7 @@
+# build output
+/bin/
+*.exe
+
+# test output
+*.test
+*.out
