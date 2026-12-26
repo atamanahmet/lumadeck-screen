@@ -1,6 +1,6 @@
 # lumadeck-screen
 
-The screen side of lumadeck: what is shown on a 240x240 ST7789 SPI panel. The first view shows what [lumadeck-hifi](https://github.com/atamanahmet/lumadeck-hifi) is playing, as a plain client of the player socket, protocol version 1 (`docs/protocol.md` in that repo, no tag yet). Other content, such as animations, is not built yet. No buttons.
+The screen side of lumadeck: what is shown on a 240x240 ST7789 SPI panel. The first view shows what [lumadeck-hifi](https://github.com/atamanahmet/lumadeck-hifi) is playing, as a plain client of the player socket, protocol version 1 (`docs/protocol.md` in that repo, no tag yet). It can also play GIF animations, with or without the player. No buttons.
 
 ## Status
 
