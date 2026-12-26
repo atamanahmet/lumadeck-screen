@@ -21,6 +21,12 @@ const (
 	CodeUnknownCommand     = "unknown_command"
 	CodeInvalidArgs        = "invalid_args"
 	CodeUnavailable        = "unavailable"
+	CodeNotFound           = "not_found"
+	CodeAlreadyExists      = "already_exists"
+	CodeTooLarge           = "too_large"
+	CodeNoSpace            = "no_space"
+	CodeBusy               = "busy"
+	CodeBadAnimation       = "bad_animation"
 	CodeInternal           = "internal"
 )
 
@@ -106,8 +112,38 @@ type ScreenState struct {
 // State converts a screen state to its wire form.
 func State(state domain.ScreenState) ScreenState {
 	wire := ScreenState{Mode: state.Mode, Showing: state.Showing, Player: state.Player}
+	if state.Animation != "" {
+		wire.Animation = &state.Animation
+	}
 	if state.Problem != (domain.Problem{}) {
 		wire.Error = &Error{Code: state.Problem.Code, Message: state.Problem.Message}
+	}
+	return wire
+}
+
+// Animation is one installed animation on the wire.
+type Animation struct {
+	Name       string `json:"name"`
+	Size       int64  `json:"size"`
+	Frames     int    `json:"frames"`
+	DurationMS int64  `json:"duration_ms"`
+}
+
+// AnimationList is the list of installed animations on the wire.
+type AnimationList struct {
+	Animations []Animation `json:"animations"`
+}
+
+// FromAnimation converts an animation to its wire form.
+func FromAnimation(a domain.Animation) Animation {
+	return Animation{Name: a.Name, Size: a.Size, Frames: a.Frames, DurationMS: a.Duration.Milliseconds()}
+}
+
+// Animations converts a list to its wire form.
+func Animations(list []domain.Animation) AnimationList {
+	wire := AnimationList{Animations: make([]Animation, 0, len(list))}
+	for _, a := range list {
+		wire.Animations = append(wire.Animations, FromAnimation(a))
 	}
 	return wire
 }

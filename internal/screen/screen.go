@@ -2,10 +2,13 @@
 package screen
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"image"
+	"log"
 	"sync"
+	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
@@ -29,15 +32,25 @@ type Backlight interface {
 	Set(on bool) error
 }
 
+// Frames gives the pictures of an animation. A zero time means the picture never changes.
+type Frames interface {
+	Next() (*image.RGBA, time.Duration)
+}
+
 // Options are the parts of a screen. Backlight may be nil.
 type Options struct {
 	Display   Display
 	Renderer  Renderer
 	Backlight Backlight
 	Player    bool
-	Mode      domain.Mode
-	// Save keeps the mode over a restart.
-	Save func(domain.Mode) error
+	// Selection is the saved choice.
+	Selection domain.Selection
+	// Load reads an installed animation.
+	Load func(name string) (Frames, error)
+	// Save keeps the selection over a restart.
+	Save func(domain.Selection) error
+	// After is time.After when nil.
+	After func(time.Duration) <-chan time.Time
 }
 
 // Screen holds the mode and the latest player news. It is safe for concurrent use.
@@ -50,6 +63,11 @@ type Screen struct {
 	view     domain.View
 	cover    image.Image
 	state    domain.ScreenState
+	name     string
+	frames   Frames
+	frame    *image.RGBA
+	delay    time.Duration
+	wake     chan struct{}
 	watchers map[chan struct{}]struct{}
 	failed   chan error
 }
@@ -58,7 +76,8 @@ type Screen struct {
 func New(options Options) *Screen {
 	s := &Screen{
 		options:  options,
-		mode:     options.Mode,
+		mode:     options.Selection.Mode,
+		wake:     make(chan struct{}, 1),
 		link:     domain.PlayerUnreachable,
 		view:     domain.NewView(),
 		watchers: map[chan struct{}]struct{}{},
@@ -70,14 +89,104 @@ func New(options Options) *Screen {
 	if !s.mode.Valid() || (s.mode == domain.ModeNowPlaying && !options.Player) {
 		s.mode = domain.ModeAuto
 	}
+	if s.options.After == nil {
+		s.options.After = time.After
+	}
 	return s
 }
 
-// Start draws the first picture.
+// Start loads the saved animation and draws the first picture.
 func (s *Screen) Start() error {
+	var frames Frames
+	name := s.options.Selection.Animation
+	if name != "" {
+		var err error
+		if frames, err = s.options.Load(name); err != nil {
+			log.Printf("saved animation %q: %v", name, err)
+			name, frames = "", nil
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.use(name, frames)
 	return s.draw()
+}
+
+// Select loads, saves and shows an animation. The mode stays as it is.
+func (s *Screen) Select(name string) error {
+	frames, err := s.options.Load(name)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.save(s.mode, name); err != nil {
+		return err
+	}
+	s.use(name, frames)
+	return s.draw()
+}
+
+// Forget drops the animation when it is the selected one.
+func (s *Screen) Forget(name string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if name != s.name {
+		return nil
+	}
+	if err := s.save(s.mode, ""); err != nil {
+		return err
+	}
+	s.use("", nil)
+	return s.draw()
+}
+
+// Animate steps through the frames while an animation shows, until ctx ends or the panel fails.
+func (s *Screen) Animate(ctx context.Context) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-s.wake:
+		case <-s.tick():
+			if err := s.step(); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (s *Screen) tick() <-chan time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Showing != domain.ShowingAnimation || s.delay <= 0 {
+		return nil
+	}
+	return s.options.After(s.delay)
+}
+
+func (s *Screen) step() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.state.Showing != domain.ShowingAnimation {
+		return nil
+	}
+	s.frame, s.delay = s.frames.Next()
+	return s.draw()
+}
+
+func (s *Screen) use(name string, frames Frames) {
+	s.name, s.frames, s.frame, s.delay = name, frames, nil, 0
+	if frames != nil {
+		s.frame, s.delay = frames.Next()
+	}
+}
+
+func (s *Screen) save(mode domain.Mode, name string) error {
+	if err := s.options.Save(domain.Selection{Mode: mode, Animation: name}); err != nil {
+		return fmt.Errorf("save selection: %w", err)
+	}
+	return nil
 }
 
 // Playing takes a new view of the player.
@@ -105,8 +214,8 @@ func (s *Screen) SetMode(mode domain.Mode) error {
 	if mode == domain.ModeNowPlaying && !s.options.Player {
 		return ErrUnavailable
 	}
-	if err := s.options.Save(mode); err != nil {
-		return fmt.Errorf("save mode: %w", err)
+	if err := s.save(mode, s.name); err != nil {
+		return err
 	}
 	s.mode = mode
 	return s.draw()
@@ -157,9 +266,13 @@ func (s *Screen) draw() error {
 		}
 		return err
 	}
-	state := domain.ScreenState{Mode: s.mode, Showing: showing, Player: s.link, Problem: s.problem}
+	state := domain.ScreenState{Mode: s.mode, Showing: showing, Animation: s.name, Player: s.link, Problem: s.problem}
 	if state != s.state {
 		s.state = state
+		select {
+		case s.wake <- struct{}{}:
+		default:
+		}
 		for watcher := range s.watchers {
 			select {
 			case watcher <- struct{}{}:
@@ -176,7 +289,7 @@ func (s *Screen) picture() (*image.RGBA, domain.Showing) {
 	case s.mode == domain.ModeOff:
 		return render.Message(""), domain.ShowingOff
 	case s.mode == domain.ModeAnimation || s.link == domain.PlayerDisabled:
-		return render.Message("lumadeck"), domain.ShowingIdle
+		return s.ambient()
 	case s.link == domain.PlayerUnreachable:
 		text := s.problem.Message
 		if text == "" {
@@ -184,9 +297,17 @@ func (s *Screen) picture() (*image.RGBA, domain.Showing) {
 		}
 		return render.Message(text), domain.ShowingMessage
 	case s.mode == domain.ModeAuto && !busy(s.view):
-		return render.Message("lumadeck"), domain.ShowingIdle
+		return s.ambient()
 	}
 	return render.View(s.view, s.cover), domain.ShowingNowPlaying
+}
+
+// ambient is the selected animation, or a still picture without one.
+func (s *Screen) ambient() (*image.RGBA, domain.Showing) {
+	if s.frame == nil {
+		return s.options.Renderer.Message("lumadeck"), domain.ShowingIdle
+	}
+	return s.frame, domain.ShowingAnimation
 }
 
 func (s *Screen) light(on bool) error {

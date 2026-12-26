@@ -1,4 +1,4 @@
-// Package statefile keeps the selected mode over a restart.
+// Package statefile keeps the selection over a restart.
 package statefile
 
 import (
@@ -13,28 +13,29 @@ import (
 )
 
 type state struct {
-	Mode domain.Mode `json:"mode"`
+	Mode      domain.Mode `json:"mode"`
+	Animation string      `json:"animation,omitempty"`
 }
 
-// Load returns the saved mode, the empty mode when nothing was saved.
-func Load(path string) (domain.Mode, error) {
+// Load returns the saved selection, the zero value when nothing was saved.
+func Load(path string) (domain.Selection, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", nil
+		return domain.Selection{}, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("read state: %w", err)
+		return domain.Selection{}, fmt.Errorf("read state: %w", err)
 	}
 	var saved state
 	if err := json.Unmarshal(data, &saved); err != nil {
-		return "", fmt.Errorf("state file %s is not valid: %w", path, err)
+		return domain.Selection{}, fmt.Errorf("state file %s is not valid: %w", path, err)
 	}
-	return saved.Mode, nil
+	return domain.Selection{Mode: saved.Mode, Animation: saved.Animation}, nil
 }
 
 // Save replaces the file in one step.
-func Save(path string, mode domain.Mode) error {
-	data, err := json.Marshal(state{Mode: mode})
+func Save(path string, selection domain.Selection) error {
+	data, err := json.Marshal(state{Mode: selection.Mode, Animation: selection.Animation})
 	if err != nil {
 		return fmt.Errorf("encode state: %w", err)
 	}

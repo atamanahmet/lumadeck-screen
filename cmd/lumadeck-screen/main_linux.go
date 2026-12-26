@@ -19,6 +19,7 @@ import (
 	"github.com/atamanahmet/lumadeck-screen/internal/config"
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 	"github.com/atamanahmet/lumadeck-screen/internal/gpio"
+	"github.com/atamanahmet/lumadeck-screen/internal/library"
 	"github.com/atamanahmet/lumadeck-screen/internal/render"
 	"github.com/atamanahmet/lumadeck-screen/internal/screen"
 	"github.com/atamanahmet/lumadeck-screen/internal/server"
@@ -83,25 +84,30 @@ func run() error {
 	if err := panel.Start(); err != nil {
 		return err
 	}
-	mode, err := statefile.Load(settings.StatePath)
+	selection, err := statefile.Load(settings.StatePath)
 	if err != nil {
 		log.Print(err)
 	}
+	store, err := library.Open(settings.AnimationDir)
+	if err != nil {
+		return err
+	}
 	options := screen.Options{
-		Display:  panel,
-		Renderer: renderer,
-		Player:   settings.Player,
-		Mode:     mode,
-		Save:     func(m domain.Mode) error { return statefile.Save(settings.StatePath, m) },
+		Display:   panel,
+		Renderer:  renderer,
+		Player:    settings.Player,
+		Selection: selection,
+		Load:      func(name string) (screen.Frames, error) { return store.Load(name) },
+		Save:      func(s domain.Selection) error { return statefile.Save(settings.StatePath, s) },
 	}
 	if backlight != nil {
 		options.Backlight = backlight
 	}
-	return serve(ctx, settings, screen.New(options), renderer)
+	return serve(ctx, settings, screen.New(options), store, renderer)
 }
 
 // serve runs the control socket and the player follower until a signal or a failure.
-func serve(ctx context.Context, settings config.Config, target *screen.Screen, covers app.Covers) error {
+func serve(ctx context.Context, settings config.Config, target *screen.Screen, store *library.Library, covers app.Covers) error {
 	listener, err := server.Listen(settings.ControlPath)
 	if err != nil {
 		return err
@@ -112,10 +118,15 @@ func serve(ctx context.Context, settings config.Config, target *screen.Screen, c
 	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	failures := make(chan error, 2)
+	failures := make(chan error, 3)
 	var tasks sync.WaitGroup
 	tasks.Go(func() {
-		if err := server.Serve(ctx, listener, target); err != nil {
+		if err := server.Serve(ctx, listener, target, store); err != nil {
+			failures <- err
+		}
+	})
+	tasks.Go(func() {
+		if err := target.Animate(ctx); err != nil {
 			failures <- err
 		}
 	})

@@ -1,6 +1,6 @@
 # Lumadeck screen protocol, version 1
 
-Status: draft. Built: `hello`, `subscribe`, `screen.state`, `screen.set_mode` and the `screen` event. Animations are not built. This document is the contract between the screen service and its clients (CLI, desktop, phone, and optionally the player service). "Proposed" marks a choice that is not confirmed.
+Status: draft. Everything in sections 2 to 8 is built. The CLI, forwarding by the player and the gateway are not. This document is the contract between the screen service and its clients (CLI, desktop, phone, and optionally the player service). "Proposed" marks a choice that is not confirmed.
 
 ## 1. Who talks to whom
 
@@ -73,7 +73,7 @@ Animation:
 | `anim.list` | | `{animations:[...]}` | |
 | `anim.select` | `{name}` | screen state | `not_found` |
 | `anim.remove` | `{name}` | `{}` | `not_found` |
-| `anim.upload_begin` | `{name, size, sha256}` | `{upload, chunk_size}` | `invalid_args`, `already_exists`, `too_large`, `no_space`, `busy` |
+| `anim.upload_begin` | `{name, size, sha256}` (hex) | `{upload, chunk_size}` | `invalid_args`, `already_exists`, `too_large`, `no_space`, `busy` |
 | `anim.upload_chunk` | `{upload, offset, data}` | `{received}` | `invalid_args`, `not_found` |
 | `anim.upload_end` | `{upload}` | animation | `not_found`, `bad_animation` |
 
@@ -107,8 +107,10 @@ An animation is one GIF file. It is data only, the service never runs anything f
 | Frame time | at least 66 ms, shorter is raised to it |
 | Installed | 100 files, 100 MiB in all |
 
+- A GIF with one frame is a still picture. Every animation repeats forever.
 - `name` matches `^[a-z0-9][a-z0-9_-]{0,63}$`, so it can never be a path.
 - Frames are counted before the file is decoded, so a small file cannot use up the memory.
+- Allowed extensions: graphic control, comment and application. A file with a plain text extension is refused.
 - Files are kept in `~/.local/share/lumadeck/animations`. A file is moved into place only after its hash and limits pass.
 
 ## 9. CLI

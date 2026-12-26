@@ -10,15 +10,15 @@ import (
 
 func TestSaveAndLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a", "state.json")
-	if mode, err := Load(path); mode != "" || err != nil {
-		t.Fatalf("Load(missing) = %q, %v", mode, err)
+	if got, err := Load(path); got != (domain.Selection{}) || err != nil {
+		t.Fatalf("Load(missing) = %+v, %v", got, err)
 	}
-	for _, want := range []domain.Mode{domain.ModeOff, domain.ModeAnimation} {
+	for _, want := range []domain.Selection{{Mode: domain.ModeOff}, {Mode: domain.ModeAnimation, Animation: "rain"}} {
 		if err := Save(path, want); err != nil {
 			t.Fatal(err)
 		}
 		if got, err := Load(path); got != want || err != nil {
-			t.Errorf("Load() = %q, %v, want %q", got, err, want)
+			t.Errorf("Load() = %+v, %v, want %+v", got, err, want)
 		}
 	}
 	if err := os.WriteFile(path, []byte("{"), 0o600); err != nil {

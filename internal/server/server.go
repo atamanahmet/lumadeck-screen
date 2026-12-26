@@ -4,18 +4,16 @@ package server
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net"
-	"slices"
 	"sync"
 	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/control"
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
-	"github.com/atamanahmet/lumadeck-screen/internal/screen"
+	"github.com/atamanahmet/lumadeck-screen/internal/library"
 )
 
 const (
@@ -27,16 +25,26 @@ const (
 type Screen interface {
 	State() domain.ScreenState
 	SetMode(domain.Mode) error
+	Select(name string) error
+	Forget(name string) error
+	Watch() (<-chan struct{}, func())
+}
+
+// Library is the store of animations.
+type Library interface {
+	List() []domain.Animation
+	Begin(name string, size int64, sum string) (*library.Upload, error)
+	Remove(name string) error
 	Watch() (<-chan struct{}, func())
 }
 
 type answer struct {
 	line      []byte
-	subscribe *bool
+	subscribe *topics
 }
 
 // Serve answers clients until ctx ends or the listener fails. It closes the listener.
-func Serve(ctx context.Context, listener net.Listener, target Screen) error {
+func Serve(ctx context.Context, listener net.Listener, target Screen, store Library) error {
 	var clients sync.WaitGroup
 	defer clients.Wait()
 	ctx, cancel := context.WithCancel(ctx)
@@ -55,7 +63,7 @@ func Serve(ctx context.Context, listener net.Listener, target Screen) error {
 		case slots <- struct{}{}:
 			clients.Go(func() {
 				defer func() { <-slots }()
-				handle(ctx, connection, target)
+				handle(ctx, connection, &session{screen: target, library: store})
 			})
 		default:
 			connection.Close()
@@ -63,23 +71,26 @@ func Serve(ctx context.Context, listener net.Listener, target Screen) error {
 	}
 }
 
-func handle(ctx context.Context, connection net.Conn, target Screen) {
+func handle(ctx context.Context, connection net.Conn, client *session) {
 	defer connection.Close()
 	defer context.AfterFunc(ctx, func() { connection.Close() })()
-	changed, stop := target.Watch()
-	defer stop()
+	defer client.close()
+	screenChanged, stopScreen := client.screen.Watch()
+	defer stopScreen()
+	listChanged, stopList := client.library.Watch()
+	defer stopList()
 	answers := make(chan answer)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		write(connection, target, answers, changed)
+		write(connection, client, answers, screenChanged, listChanged)
 	}()
-	read(connection, target, answers)
+	read(connection, client, answers)
 	close(answers)
 	<-done
 }
 
-func read(connection net.Conn, target Screen, answers chan<- answer) {
+func read(connection net.Conn, client *session, answers chan<- answer) {
 	reader := bufio.NewReaderSize(connection, control.MaxLine)
 	for {
 		line, err := reader.ReadSlice('\n')
@@ -93,7 +104,7 @@ func read(connection net.Conn, target Screen, answers chan<- answer) {
 		if err != nil {
 			return
 		}
-		reply, err := respond(line, target)
+		reply, err := client.respond(line)
 		if err != nil {
 			log.Print(err)
 			return
@@ -103,8 +114,9 @@ func read(connection net.Conn, target Screen, answers chan<- answer) {
 }
 
 // write is the only writer of a connection. It keeps reading answers after a failure.
-func write(connection net.Conn, target Screen, answers <-chan answer, changed <-chan struct{}) {
-	subscribed, broken := false, false
+func write(connection net.Conn, client *session, answers <-chan answer, screenChanged, listChanged <-chan struct{}) {
+	var subscribed topics
+	broken := false
 	send := func(line []byte) {
 		if broken {
 			return
@@ -118,13 +130,23 @@ func write(connection net.Conn, target Screen, answers <-chan answer, changed <-
 			connection.Close()
 		}
 	}
-	sendState := func() {
-		line, err := control.Event("screen", control.State(target.State()))
+	event := func(name string, data any) {
+		line, err := control.Event(name, data)
 		if err != nil {
 			log.Print(err)
 			return
 		}
 		send(line)
+	}
+	sendScreen := func() {
+		if subscribed.screen {
+			event(topicScreen, control.State(client.screen.State()))
+		}
+	}
+	sendList := func() {
+		if subscribed.animations {
+			event(topicAnimations, control.Animations(client.library.List()))
+		}
 	}
 	for {
 		select {
@@ -135,79 +157,13 @@ func write(connection net.Conn, target Screen, answers <-chan answer, changed <-
 			send(next.line)
 			if next.subscribe != nil {
 				subscribed = *next.subscribe
-				if subscribed {
-					sendState()
-				}
+				sendScreen()
+				sendList()
 			}
-		case <-changed:
-			if subscribed {
-				sendState()
-			}
+		case <-screenChanged:
+			sendScreen()
+		case <-listChanged:
+			sendList()
 		}
 	}
-}
-
-func respond(line []byte, target Screen) (answer, error) {
-	request, failure := control.Parse(line)
-	var result any
-	var subscribe *bool
-	if failure == nil {
-		result, subscribe, failure = run(request, target)
-	}
-	var encoded []byte
-	var err error
-	if failure != nil {
-		encoded, err = control.Fail(request.ID, failure)
-	} else {
-		encoded, err = control.OK(request.ID, result)
-	}
-	return answer{line: encoded, subscribe: subscribe}, err
-}
-
-func run(request control.Request, target Screen) (any, *bool, *control.Error) {
-	invalid := &control.Error{Code: control.CodeInvalidArgs, Message: "args are not valid for this command"}
-	var args struct {
-		Mode   domain.Mode `json:"mode"`
-		Topics *[]string   `json:"topics"`
-	}
-	if len(request.Args) > 0 {
-		if err := json.Unmarshal(request.Args, &args); err != nil {
-			return nil, nil, invalid
-		}
-	}
-	switch request.Cmd {
-	case "hello":
-		return map[string]any{
-			"server":   map[string]string{"name": "lumadeck-screen", "version": "dev"},
-			"versions": []int{1},
-			"features": []string{"modes"},
-		}, nil, nil
-	case "subscribe":
-		wanted := true
-		if args.Topics != nil {
-			for _, topic := range *args.Topics {
-				if topic != "screen" && topic != "animations" {
-					return nil, nil, invalid
-				}
-			}
-			wanted = slices.Contains(*args.Topics, "screen")
-		}
-		return nil, &wanted, nil
-	case "screen.state":
-		return control.State(target.State()), nil, nil
-	case "screen.set_mode":
-		if !args.Mode.Valid() {
-			return nil, nil, invalid
-		}
-		err := target.SetMode(args.Mode)
-		switch {
-		case errors.Is(err, screen.ErrUnavailable):
-			return nil, nil, &control.Error{Code: control.CodeUnavailable, Message: err.Error()}
-		case err != nil:
-			log.Print(err)
-			return nil, nil, &control.Error{Code: control.CodeInternal, Message: "the mode could not be set"}
-		}
-		return control.State(target.State()), nil, nil
-	}
-	return nil, nil, &control.Error{Code: control.CodeUnknownCommand, Message: "unknown command"}
 }

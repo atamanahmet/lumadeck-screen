@@ -27,11 +27,12 @@ type Config struct {
 	SPISpeedHz   int  `json:"spi_speed_hz"`
 	Rotation     int  `json:"rotation"`
 	// Player turns following the player on. It is on unless set to false.
-	Player      bool   `json:"player"`
-	SocketPath  string `json:"socket_path"`
-	ControlPath string `json:"control_socket_path"`
-	StatePath   string `json:"state_path"`
-	FontPath    string `json:"font_path"`
+	Player       bool   `json:"player"`
+	SocketPath   string `json:"socket_path"`
+	ControlPath  string `json:"control_socket_path"`
+	StatePath    string `json:"state_path"`
+	AnimationDir string `json:"animation_dir"`
+	FontPath     string `json:"font_path"`
 }
 
 // Parse checks the config text. Unknown keys are an error.
@@ -64,6 +65,9 @@ func Parse(text []byte, runtimeDir, home string) (Config, error) {
 	}
 	if c.StatePath == "" {
 		c.StatePath = home + "/.local/share/lumadeck/screen-state.json"
+	}
+	if c.AnimationDir == "" {
+		c.AnimationDir = home + "/.local/share/lumadeck/animations"
 	}
 	if runtimeDir == "" && (c.ControlPath == "" || (c.Player && c.SocketPath == "")) {
 		return Config{}, errors.New("XDG_RUNTIME_DIR is not set, set socket_path and control_socket_path")

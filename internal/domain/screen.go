@@ -26,6 +26,7 @@ type Showing string
 // The values of Showing.
 const (
 	ShowingNowPlaying Showing = "now_playing"
+	ShowingAnimation  Showing = "animation"
 	ShowingIdle       Showing = "idle"
 	ShowingMessage    Showing = "message"
 	ShowingOff        Showing = "off"
@@ -49,8 +50,9 @@ type Problem struct {
 
 // ScreenState is the whole state of the screen.
 type ScreenState struct {
-	Mode    Mode
-	Showing Showing
-	Player  PlayerLink
-	Problem Problem
+	Mode      Mode
+	Showing   Showing
+	Animation string
+	Player    PlayerLink
+	Problem   Problem
 }

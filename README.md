@@ -41,7 +41,8 @@ The config refuses pins used by the DAC (18 to 21), SPI (7 to 11), the serial po
 | `player` | true | false runs the screen without `lumadeck-hifi` |
 | `socket_path` | `$XDG_RUNTIME_DIR/lumadeck/player.sock` | player socket |
 | `control_socket_path` | `$XDG_RUNTIME_DIR/lumadeck/screen.sock` | socket for clients of the screen |
-| `state_path` | `~/.local/share/lumadeck/screen-state.json` | keeps the mode over a restart |
+| `state_path` | `~/.local/share/lumadeck/screen-state.json` | keeps the mode and animation over a restart |
+| `animation_dir` | `~/.local/share/lumadeck/animations` | installed animations |
 | `font_path` | DejaVu Sans | a built-in font is used when the file is missing |
 
 Run by hand, as the same user as `lumadeckd`:
@@ -68,7 +69,7 @@ A wrong config or a panel that cannot be driven cannot be shown on the screen. R
 
 ## Control
 
-Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). There is no CLI yet, and no animations yet: a still picture stands in for them.
+Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). Animations are GIF files, installed over the same socket: at most 240x240, 4 MiB and 200 frames each, 100 files and 100 MiB in all. There is no CLI yet.
 
 ## Tests
 

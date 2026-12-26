@@ -2,8 +2,14 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
 	"image"
+	"image/color"
+	"image/gif"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,6 +19,7 @@ import (
 
 	"github.com/atamanahmet/lumadeck-screen/internal/control"
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
+	"github.com/atamanahmet/lumadeck-screen/internal/library"
 	"github.com/atamanahmet/lumadeck-screen/internal/screen"
 )
 
@@ -35,7 +42,16 @@ func socketPath(t *testing.T) string {
 // start serves a screen without a player and returns a connected client.
 func start(t *testing.T) (net.Conn, *bufio.Reader) {
 	t.Helper()
-	target := screen.New(screen.Options{Display: panel{}, Renderer: panel{}, Save: func(domain.Mode) error { return nil }})
+	store, err := library.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := screen.New(screen.Options{
+		Display:  panel{},
+		Renderer: panel{},
+		Load:     func(name string) (screen.Frames, error) { return store.Load(name) },
+		Save:     func(domain.Selection) error { return nil },
+	})
 	if err := target.Start(); err != nil {
 		t.Fatal(err)
 	}
@@ -46,7 +62,7 @@ func start(t *testing.T) (net.Conn, *bufio.Reader) {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error)
-	go func() { done <- Serve(ctx, listener, target) }()
+	go func() { done <- Serve(ctx, listener, target, store) }()
 	connection, err := net.Dial("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -82,7 +98,7 @@ func exchange(t *testing.T, connection net.Conn, reader *bufio.Reader, request s
 
 func TestServe_AnswersAndSendsEvents(t *testing.T) {
 	connection, reader := start(t)
-	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"subscribe"}`, `"id":"1","ok":true`, `"event":"screen","data":{"mode":"auto","showing":"idle","animation":null,"player":"disabled","error":null}`)
+	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"subscribe","args":{"topics":["screen"]}}`, `"id":"1","ok":true`, `"event":"screen","data":{"mode":"auto","showing":"idle","animation":null,"player":"disabled","error":null}`)
 	exchange(t, connection, reader, `{"v":1,"id":"2","cmd":"screen.set_mode","args":{"mode":"off"}}`)
 	got := ""
 	for range 2 {
@@ -104,7 +120,7 @@ func TestServe_RefusesBadRequests(t *testing.T) {
 	for request, want := range map[string]string{
 		`junk`:                               `"id":null,"ok":false,"error":{"code":"bad_request"`,
 		`{"v":2,"id":"1","cmd":"hello"}`:     `"code":"unsupported_version"`,
-		`{"v":1,"id":"2","cmd":"anim.list"}`: `"code":"unknown_command"`,
+		`{"v":1,"id":"2","cmd":"anim.play"}`: `"code":"unknown_command"`,
 		`{"v":1,"id":"3","cmd":"subscribe","args":{"topics":["x"]}}`:             `"code":"invalid_args"`,
 		`{"v":1,"id":"4","cmd":"screen.set_mode","args":{"mode":"disco"}}`:       `"code":"invalid_args"`,
 		`{"v":1,"id":"5","cmd":"screen.set_mode","args":{"mode":"now_playing"}}`: `"code":"unavailable"`,
@@ -112,6 +128,24 @@ func TestServe_RefusesBadRequests(t *testing.T) {
 		exchange(t, connection, reader, request, want)
 	}
 	exchange(t, connection, reader, strings.Repeat("x", control.MaxLine+1), `"message":"line too long"`)
+}
+
+func TestServe_InstallsSelectsAndRemoves(t *testing.T) {
+	connection, reader := start(t)
+	var out bytes.Buffer
+	if err := gif.Encode(&out, image.NewPaletted(image.Rect(0, 0, 2, 2), color.Palette{color.Black}), nil); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(out.Bytes())
+	data := base64.StdEncoding.EncodeToString(out.Bytes())
+	exchange(t, connection, reader, fmt.Sprintf(`{"v":1,"id":"1","cmd":"anim.upload_begin","args":{"name":"dot","size":%d,"sha256":"%x"}}`, out.Len(), sum), `"upload":"1"`)
+	exchange(t, connection, reader, `{"v":1,"id":"2","cmd":"anim.upload_chunk","args":{"upload":"1","offset":0,"data":"`+data+`"}}`, fmt.Sprintf(`"received":%d`, out.Len()))
+	exchange(t, connection, reader, `{"v":1,"id":"3","cmd":"anim.upload_end","args":{"upload":"1"}}`, `"name":"dot"`)
+	exchange(t, connection, reader, `{"v":1,"id":"4","cmd":"anim.list"}`, `"animations":[{"name":"dot"`)
+	exchange(t, connection, reader, `{"v":1,"id":"5","cmd":"anim.select","args":{"name":"dot"}}`, `"showing":"animation","animation":"dot"`)
+	exchange(t, connection, reader, `{"v":1,"id":"6","cmd":"anim.remove","args":{"name":"dot"}}`, `"ok":true`)
+	exchange(t, connection, reader, `{"v":1,"id":"7","cmd":"screen.state"}`, `"showing":"idle","animation":null`)
+	exchange(t, connection, reader, `{"v":1,"id":"8","cmd":"anim.select","args":{"name":"dot"}}`, `"code":"not_found"`)
 }
 
 func TestListen_KeepsOtherFilesAndLiveSockets(t *testing.T) {

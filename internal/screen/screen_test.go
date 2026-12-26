@@ -1,9 +1,11 @@
 package screen
 
 import (
+	"context"
 	"errors"
 	"image"
 	"testing"
+	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
@@ -19,7 +21,11 @@ func (f *fake) Message(string) *image.RGBA                { return nil }
 func (f *fake) Set(on bool) error                         { f.lit = on; return nil }
 
 func build(f *fake, player bool, mode domain.Mode) *Screen {
-	return New(Options{Display: f, Renderer: f, Backlight: f, Player: player, Mode: mode, Save: func(domain.Mode) error { return nil }})
+	return New(Options{Display: f, Renderer: f, Backlight: f, Player: player,
+		Selection: domain.Selection{Mode: mode},
+		Load:      func(string) (Frames, error) { return &frames{}, nil },
+		Save:      func(domain.Selection) error { return nil },
+	})
 }
 
 func TestScreen_ShowsByModeAndPlayer(t *testing.T) {
@@ -54,6 +60,50 @@ func TestScreen_ShowsByModeAndPlayer(t *testing.T) {
 		if got := s.State().Showing; got != test.want || f.lit != test.lit {
 			t.Errorf("%s: showing %q lit %v, want %q %v", test.name, got, f.lit, test.want, test.lit)
 		}
+	}
+}
+
+type frames struct{ served int }
+
+func (f *frames) Next() (*image.RGBA, time.Duration) {
+	f.served++
+	return image.NewRGBA(image.Rect(0, 0, 1, 1)), time.Millisecond
+}
+
+func TestScreen_StepsThroughAnimation(t *testing.T) {
+	source := &frames{}
+	ticks := make(chan time.Time)
+	s := New(Options{
+		Display:  &fake{},
+		Renderer: &fake{},
+		Load:     func(string) (Frames, error) { return source, nil },
+		Save:     func(domain.Selection) error { return nil },
+		After:    func(time.Duration) <-chan time.Time { return ticks },
+	})
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Select("rain"); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.State(); got.Showing != domain.ShowingAnimation || got.Animation != "rain" {
+		t.Fatalf("state %+v", got)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error)
+	go func() { done <- s.Animate(ctx) }()
+	for range 3 {
+		ticks <- time.Time{}
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if source.served != 4 {
+		t.Errorf("served %d frames, want 4", source.served)
+	}
+	if err := s.Forget("rain"); err != nil || s.State().Showing != domain.ShowingIdle {
+		t.Errorf("after forget: %+v, %v", s.State(), err)
 	}
 }
 
