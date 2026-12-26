@@ -8,6 +8,10 @@ ExecStart=%h/lumadeck-screen
 Restart=always
 RestartSec=5
 NoNewPrivileges=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=default.target

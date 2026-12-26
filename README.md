@@ -36,7 +36,7 @@ The config refuses pins used by the DAC (18 to 21), SPI (7 to 11), the serial po
 | `backlight_pin` | none | leave out when the backlight is wired to power |
 | `spi_port`, `spi_device` | 0, 0 | port must be 0, chip select 0 or 1 |
 | `spi_mode` | 0 | use 3 for modules without a CS pin |
-| `spi_speed_hz` | 40000000 | lower it if the picture is broken |
+| `spi_speed_hz` | 40000000 | at most 62500000, lower it if the picture is broken |
 | `rotation` | 0 | 0, 90, 180 or 270, clockwise |
 | `socket_path` | `$XDG_RUNTIME_DIR/lumadeck/player.sock` | player socket |
 | `font_path` | DejaVu Sans | a built-in font is used when the file is missing |

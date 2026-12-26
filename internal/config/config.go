@@ -12,6 +12,8 @@ import (
 const (
 	defaultFont = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
 	lastPin     = 27
+	// maxSpeedHz is the 16 ns write cycle of the ST7789.
+	maxSpeedHz = 62_500_000
 )
 
 // Config is the checked settings. A nil BacklightPin means no backlight control.
@@ -48,8 +50,8 @@ func Parse(text []byte, runtimeDir string) (Config, error) {
 		return Config{}, errors.New("spi_device must be 0 or 1")
 	case c.SPIMode < 0 || c.SPIMode > 3:
 		return Config{}, errors.New("spi_mode must be 0 to 3")
-	case c.SPISpeedHz <= 0:
-		return Config{}, errors.New("spi_speed_hz must be positive")
+	case c.SPISpeedHz <= 0 || c.SPISpeedHz > maxSpeedHz:
+		return Config{}, fmt.Errorf("spi_speed_hz must be 1 to %d", maxSpeedHz)
 	case c.Rotation != 0 && c.Rotation != 90 && c.Rotation != 180 && c.Rotation != 270:
 		return Config{}, errors.New("rotation must be 0, 90, 180 or 270")
 	}

@@ -23,6 +23,7 @@ func TestParse_RefusesBadConfigs(t *testing.T) {
 		`{"dc_pin":24,"reset_pin":25,"colour":1}`,
 		`{"dc_pin":24,"reset_pin":25} x`,
 		`[]`,
+		`{"dc_pin":24,"reset_pin":25,"spi_speed_hz":80000000}`,
 		`{"dc_pin":14,"reset_pin":25}`,
 		`{"dc_pin":24,"reset_pin":20}`,
 		`{"dc_pin":18,"reset_pin":25}`,

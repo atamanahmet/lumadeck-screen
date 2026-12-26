@@ -31,8 +31,9 @@ type follower struct {
 	view     domain.View
 	cover    image.Image
 	coverKey domain.CoverKey
-	pending  map[string]domain.CoverKey
-	sent     int
+	// coverID is the request id of the cover still awaited.
+	coverID string
+	sent    int
 }
 
 // Follow draws each change until the player closes the connection.
@@ -42,7 +43,6 @@ func Follow(r io.Reader, w io.Writer, display Display, renderer Renderer) error 
 		display:  display,
 		renderer: renderer,
 		view:     domain.NewView(),
-		pending:  map[string]domain.CoverKey{},
 	}
 	subscribeID, err := f.send("subscribe")
 	if err != nil {
@@ -91,11 +91,13 @@ func (f *follower) handle(line []byte, subscribeID string) error {
 			return fmt.Errorf("%w: subscribe was refused", protocol.ErrProtocol)
 		}
 		return nil
-	default:
-		var used bool
-		if used, err = f.reply(m); !used {
+	case f.coverID != "" && m.ID == f.coverID:
+		var drawn bool
+		if drawn, err = f.reply(m); !drawn {
 			return err
 		}
+	default:
+		return nil
 	}
 	if err != nil {
 		return err
@@ -113,7 +115,7 @@ func (f *follower) event(m protocol.Message) error {
 	if key == f.coverKey {
 		return nil
 	}
-	f.cover, f.coverKey = nil, key
+	f.cover, f.coverKey, f.coverID = nil, key, ""
 	if key == (domain.CoverKey{}) {
 		return nil
 	}
@@ -121,19 +123,15 @@ func (f *follower) event(m protocol.Message) error {
 	if err != nil {
 		return err
 	}
-	f.pending[id] = key
+	f.coverID = id
 	return nil
 }
 
 func (f *follower) reply(m protocol.Message) (bool, error) {
-	wanted, ok := f.pending[m.ID]
-	delete(f.pending, m.ID)
+	f.coverID = ""
 	data, err := protocol.Cover(m)
-	if err != nil {
+	if err != nil || data == nil {
 		return false, err
-	}
-	if !ok || wanted != f.coverKey || data == nil {
-		return false, nil
 	}
 	f.cover = f.renderer.Cover(data)
 	return true, nil

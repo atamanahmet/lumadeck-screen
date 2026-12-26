@@ -67,6 +67,14 @@ func TestFollow_DropsCoverOfOldDisc(t *testing.T) {
 	}
 }
 
+func TestFollow_IgnoresReplyOfReplacedRequest(t *testing.T) {
+	newer := strings.Replace(disc, `"d1"`, `"d3"`, 1)
+	f, _, err := follow(disc, newer, coverReply())
+	if err != nil || f.cover != nil {
+		t.Errorf("cover %v, error %v, want none", f.cover, err)
+	}
+}
+
 func TestFollow_IgnoresPositionOfAnotherTrack(t *testing.T) {
 	f, _, err := follow(state, `{"v":1,"event":"position","data":{"track":1,"position_ms":9000}}`+"\n")
 	if err != nil || f.view.Position != 0 {
