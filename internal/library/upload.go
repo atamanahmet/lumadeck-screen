@@ -4,7 +4,9 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -93,20 +95,37 @@ func (u *Upload) Finish() (domain.Animation, error) {
 	if sum := sha256.Sum256(data); len(data) != u.size || hex.EncodeToString(sum[:]) != u.sum {
 		return domain.Animation{}, ErrUpload
 	}
-	if _, err := animation.Open(data); err != nil {
+	player, err := animation.Open(data)
+	if err != nil {
 		return domain.Animation{}, err
 	}
 	info, err := animation.Inspect(data)
 	if err != nil {
 		return domain.Animation{}, err
 	}
-	if err := atomicfile.Write(filepath.Join(l.folder, uploadFile), l.path(u.name), data); err != nil {
+	thumbnail, err := player.Thumbnail()
+	if err != nil {
+		return domain.Animation{}, err
+	}
+	if err := l.save(u.name, data, thumbnail); err != nil {
 		return domain.Animation{}, fmt.Errorf("install animation: %w", err)
 	}
 	installed := describe(u.name, data, info)
 	l.installed[u.name] = installed
 	l.signal()
 	return installed, nil
+}
+
+// save writes the thumbnail, then the animation. A failed install leaves no thumbnail.
+func (l *Library) save(name string, data, thumbnail []byte) error {
+	temporary := filepath.Join(l.folder, uploadFile)
+	if err := atomicfile.Write(temporary, l.thumbnailPath(name), thumbnail); err != nil {
+		return err
+	}
+	if err := atomicfile.Write(temporary, l.path(name), data); err != nil {
+		return errors.Join(err, os.Remove(l.thumbnailPath(name)))
+	}
+	return nil
 }
 
 // Abort drops the upload when it is still running.

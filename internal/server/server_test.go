@@ -143,9 +143,12 @@ func TestServe_InstallsSelectsAndRemoves(t *testing.T) {
 	exchange(t, connection, reader, `{"v":1,"id":"3","cmd":"anim.upload_end","args":{"upload":"1"}}`, `"name":"dot"`)
 	exchange(t, connection, reader, `{"v":1,"id":"4","cmd":"anim.list"}`, `"animations":[{"name":"dot"`)
 	exchange(t, connection, reader, `{"v":1,"id":"5","cmd":"anim.select","args":{"name":"dot"}}`, `"showing":"animation","animation":"dot"`)
+	exchange(t, connection, reader, `{"v":1,"id":"t","cmd":"anim.thumbnail","args":{"name":"dot"}}`, `"id":"t","ok":true,"result":{"data":"R0lGOD`)
+	exchange(t, connection, reader, `{"v":1,"id":"`+strings.Repeat("<", 50000)+`","cmd":"anim.thumbnail","args":{"name":"dot"}}`, `"id":null,"ok":false,"error":{"code":"bad_request","message":"id is too long"}`)
 	exchange(t, connection, reader, `{"v":1,"id":"6","cmd":"anim.remove","args":{"name":"dot"}}`, `"ok":true`)
 	exchange(t, connection, reader, `{"v":1,"id":"7","cmd":"screen.state"}`, `"showing":"idle","animation":null`)
 	exchange(t, connection, reader, `{"v":1,"id":"8","cmd":"anim.select","args":{"name":"dot"}}`, `"code":"not_found"`)
+	exchange(t, connection, reader, `{"v":1,"id":"9","cmd":"anim.thumbnail","args":{"name":"dot"}}`, `"code":"not_found"`)
 }
 
 func TestListen_KeepsOtherFilesAndLiveSockets(t *testing.T) {

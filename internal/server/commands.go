@@ -56,6 +56,10 @@ func (s *session) respond(line []byte) (answer, error) {
 	} else {
 		encoded, err = control.OK(request.ID, result)
 	}
+	if err == nil && len(encoded) > control.MaxLine {
+		subscribe = nil
+		encoded, err = control.Fail("", &control.Error{Code: control.CodeBadRequest, Message: "id is too long"})
+	}
 	return answer{line: encoded, subscribe: subscribe}, err
 }
 
@@ -109,6 +113,12 @@ func (s *session) command(cmd string, args arguments) (any, error) {
 			return nil, err
 		}
 		return control.State(s.screen.State()), nil
+	case "anim.thumbnail":
+		data, err := s.library.Thumbnail(args.Name)
+		if err != nil {
+			return nil, err
+		}
+		return map[string][]byte{"data": data}, nil
 	case "anim.remove":
 		if err := s.library.Remove(args.Name); err != nil {
 			return nil, err

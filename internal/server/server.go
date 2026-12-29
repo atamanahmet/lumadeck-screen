@@ -35,6 +35,7 @@ type Library interface {
 	List() []domain.Animation
 	Begin(name string, size int64, sum string) (*library.Upload, error)
 	Remove(name string) error
+	Thumbnail(name string) ([]byte, error)
 	Watch() (<-chan struct{}, func())
 }
 

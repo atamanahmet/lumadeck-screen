@@ -18,9 +18,11 @@ import (
 )
 
 const (
-	suffix   = ".gif"
-	maxFiles = 100
-	maxTotal = 100 << 20
+	suffix          = ".gif"
+	thumbnailSuffix = ".thumb"
+	maxThumbnail    = 128 << 10
+	maxFiles        = 100
+	maxTotal        = 100 << 20
 )
 
 // Errors a client can act on.
@@ -99,6 +101,20 @@ func (l *Library) Load(name string) (*animation.Player, error) {
 	return animation.Open(data)
 }
 
+// Thumbnail returns the thumbnail file of an installed animation.
+func (l *Library) Thumbnail(name string) ([]byte, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if _, ok := l.installed[name]; !ok {
+		return nil, ErrNotFound
+	}
+	data, err := readLimited(l.thumbnailPath(name), maxThumbnail)
+	if errors.Is(err, fs.ErrNotExist) || errors.Is(err, animation.ErrInvalid) {
+		return nil, ErrNotFound
+	}
+	return data, err
+}
+
 // Remove deletes an installed animation.
 func (l *Library) Remove(name string) error {
 	l.mu.Lock()
@@ -106,8 +122,10 @@ func (l *Library) Remove(name string) error {
 	if _, ok := l.installed[name]; !ok {
 		return ErrNotFound
 	}
-	if err := os.Remove(l.path(name)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("remove animation: %w", err)
+	for _, path := range []string{l.thumbnailPath(name), l.path(name)} {
+		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("remove animation: %w", err)
+		}
 	}
 	delete(l.installed, name)
 	l.signal()
@@ -140,15 +158,24 @@ func (l *Library) path(name string) string {
 	return filepath.Join(l.folder, name+suffix)
 }
 
+func (l *Library) thumbnailPath(name string) string {
+	return filepath.Join(l.folder, name+thumbnailSuffix)
+}
+
 func (l *Library) read(name string) ([]byte, error) {
-	info, err := os.Lstat(l.path(name))
+	return readLimited(l.path(name), animation.MaxBytes)
+}
+
+// readLimited reads a regular file of at most limit bytes.
+func readLimited(path string, limit int64) ([]byte, error) {
+	info, err := os.Lstat(path)
 	if err != nil {
 		return nil, fmt.Errorf("read animation: %w", err)
 	}
-	if !info.Mode().IsRegular() || info.Size() > animation.MaxBytes {
+	if !info.Mode().IsRegular() || info.Size() > limit {
 		return nil, animation.ErrInvalid
 	}
-	data, err := os.ReadFile(l.path(name))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("read animation: %w", err)
 	}

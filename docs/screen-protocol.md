@@ -72,6 +72,7 @@ Animation:
 | `anim.list` | | `{animations:[...]}` | |
 | `anim.select` | `{name}` | screen state | `not_found` |
 | `anim.remove` | `{name}` | `{}` | `not_found` |
+| `anim.thumbnail` | `{name}` | `{data}` | `not_found` |
 | `anim.upload_begin` | `{name, size, sha256}` (hex) | `{upload, chunk_size}` | `invalid_args`, `already_exists`, `too_large`, `no_space`, `busy` |
 | `anim.upload_chunk` | `{upload, offset, data}` | `{received}` | `invalid_args`, `not_found` |
 | `anim.upload_end` | `{upload}` | animation | `not_found`, `bad_animation` |
@@ -79,7 +80,9 @@ Animation:
 - `data` is base64, at most `chunk_size` bytes before encoding (128 KiB, proposed).
 - One upload at a time. It is dropped when the connection closes or after 60 s without a chunk.
 - `anim.select` picks the animation and does not change the mode.
-- Removing the selected animation sets `animation` to `null`.
+- Removing the selected animation sets `animation` to `null`. Its thumbnail is deleted too.
+- `anim.thumbnail` returns the thumbnail file in base64 as `data`, see section 8. `not_found` means the animation or its thumbnail is missing.
+- A reply that would not fit the line limit, because of a very long `id`, is replaced by `bad_request` with a `null` id.
 
 ## 6. Events
 
@@ -111,6 +114,8 @@ An animation is one GIF file. It is data only, the service never runs anything f
 - Frames are counted before the file is decoded, so a small file cannot use up the memory.
 - Allowed extensions: graphic control, comment and application. A file with a plain text extension is refused.
 - Files are kept in `~/.local/share/lumadeck/animations`. A file is moved into place only after its hash and limits pass.
+- An upload also saves `<name>.thumb`: the first frame as a one frame GIF, on a black canvas of the GIF's logical size. It is at most 128 KiB, so the reply fits one line. It does not count in the installed limits.
+- Animations installed without a thumbnail stay without one.
 
 ## 9. CLI
 

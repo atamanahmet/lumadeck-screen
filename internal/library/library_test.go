@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"image/gif"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"testing"
@@ -72,6 +73,90 @@ func TestLibrary_InstallsListsAndRemoves(t *testing.T) {
 	}
 	if _, err := again.Load("rain"); !errors.Is(err, ErrNotFound) || len(again.List()) != 0 {
 		t.Errorf("after remove: %v", err)
+	}
+}
+
+func TestLibrary_KeepsThumbnails(t *testing.T) {
+	folder := t.TempDir()
+	l, err := Open(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := install(t, l, "rain", picture(t)); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(folder, "rain.thumb")
+	data, err := l.Thumbnail("rain")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gif.Decode(bytes.NewReader(data)); err != nil {
+		t.Error(err)
+	}
+	if err := os.WriteFile(path, make([]byte, maxThumbnail+1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Thumbnail("rain"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("huge thumbnail = %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := again.Thumbnail("rain"); !errors.Is(err, ErrNotFound) || len(again.List()) != 1 {
+		t.Errorf("missing thumbnail = %v", err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("thumbnail was made at start: %v", err)
+	}
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := again.Remove("rain"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("thumbnail after remove: %v", err)
+	}
+	if _, err := again.Thumbnail("rain"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("removed animation = %v", err)
+	}
+}
+
+// Noise compresses worst, so this is the largest thumbnail an upload can produce.
+func TestLibrary_LargestThumbnailIsServed(t *testing.T) {
+	palette := make(color.Palette, 256)
+	for i := range palette {
+		palette[i] = color.Gray{Y: uint8(i)}
+	}
+	noise := image.NewPaletted(image.Rect(0, 0, 240, 240), palette)
+	random := rand.NewChaCha8([32]byte{})
+	random.Read(noise.Pix)
+	var out bytes.Buffer
+	if err := gif.Encode(&out, noise, nil); err != nil {
+		t.Fatal(err)
+	}
+	l, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	u, err := l.Begin("noise", int64(out.Len()), sum(out.Bytes()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for offset := 0; offset < out.Len(); offset += ChunkSize {
+		if _, err := u.Add(int64(offset), out.Bytes()[offset:min(offset+ChunkSize, out.Len())]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := u.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Thumbnail("noise"); err != nil {
+		t.Error(err)
 	}
 }
 
