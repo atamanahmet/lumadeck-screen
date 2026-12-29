@@ -77,8 +77,7 @@ func (s *session) run(request control.Request) (any, *topics, *control.Error) {
 		}
 	}
 	if request.Cmd == "subscribe" {
-		wanted, failure := subscription(args.Topics)
-		return nil, wanted, failure
+		return nil, subscription(args.Topics), nil
 	}
 	result, err := s.command(request.Cmd, args)
 	return result, nil, failureOf(err)
@@ -154,16 +153,11 @@ func (s *session) command(cmd string, args arguments) (any, error) {
 	return nil, errUnknown
 }
 
-func subscription(names *[]string) (*topics, *control.Error) {
+func subscription(names *[]string) *topics {
 	if names == nil {
-		return &topics{screen: true, animations: true}, nil
+		return &topics{screen: true, animations: true}
 	}
-	for _, name := range *names {
-		if name != topicScreen && name != topicAnimations {
-			return nil, invalid
-		}
-	}
-	return &topics{screen: slices.Contains(*names, topicScreen), animations: slices.Contains(*names, topicAnimations)}, nil
+	return &topics{screen: slices.Contains(*names, topicScreen), animations: slices.Contains(*names, topicAnimations)}
 }
 
 // failureOf maps an error to its code. Other errors are logged and sent as internal.

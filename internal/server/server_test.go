@@ -115,13 +115,20 @@ func TestServe_AnswersAndSendsEvents(t *testing.T) {
 	}
 }
 
+func TestServe_IgnoresUnknownTopics(t *testing.T) {
+	connection, reader := start(t)
+	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"subscribe","args":{"topics":["x","screen"]}}`, `"id":"1","ok":true`, `"event":"screen"`)
+	exchange(t, connection, reader, `{"v":1,"id":"2","cmd":"subscribe","args":{"topics":["x"]}}`, `"id":"2","ok":true`)
+	exchange(t, connection, reader, `{"v":1,"id":"3","cmd":"screen.state"}`, `"id":"3","ok":true`)
+}
+
 func TestServe_RefusesBadRequests(t *testing.T) {
 	connection, reader := start(t)
 	for request, want := range map[string]string{
 		`junk`:                               `"id":null,"ok":false,"error":{"code":"bad_request"`,
 		`{"v":2,"id":"1","cmd":"hello"}`:     `"code":"unsupported_version"`,
 		`{"v":1,"id":"2","cmd":"anim.play"}`: `"code":"unknown_command"`,
-		`{"v":1,"id":"3","cmd":"subscribe","args":{"topics":["x"]}}`:             `"code":"invalid_args"`,
+		`{"v":1,"id":"3","cmd":"subscribe","args":{"topics":"screen"}}`:          `"code":"invalid_args"`,
 		`{"v":1,"id":"4","cmd":"screen.set_mode","args":{"mode":"disco"}}`:       `"code":"invalid_args"`,
 		`{"v":1,"id":"5","cmd":"screen.set_mode","args":{"mode":"now_playing"}}`: `"code":"unavailable"`,
 	} {

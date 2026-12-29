@@ -77,6 +77,7 @@ Animation:
 | `anim.upload_chunk` | `{upload, offset, data}` | `{received}` | `invalid_args`, `not_found` |
 | `anim.upload_end` | `{upload}` | animation | `not_found`, `bad_animation` |
 
+- `subscribe` ignores topic names it does not know, so a newer client still gets the events an older screen has. Without `topics` it subscribes to all.
 - `data` is base64, at most `chunk_size` bytes before encoding (128 KiB, proposed).
 - One upload at a time. It is dropped when the connection closes or after 60 s without a chunk.
 - `anim.select` picks the animation and does not change the mode.
