@@ -21,6 +21,7 @@ import (
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 	"github.com/atamanahmet/lumadeck-screen/internal/gpio"
 	"github.com/atamanahmet/lumadeck-screen/internal/library"
+	"github.com/atamanahmet/lumadeck-screen/internal/music"
 	"github.com/atamanahmet/lumadeck-screen/internal/render"
 	"github.com/atamanahmet/lumadeck-screen/internal/screen"
 	"github.com/atamanahmet/lumadeck-screen/internal/server"
@@ -113,7 +114,7 @@ func run() error {
 }
 
 // serve runs the control socket and the player follower until a signal or a failure.
-func serve(ctx context.Context, settings config.Config, listener net.Listener, target *screen.Screen, store *library.Library, covers app.Covers) error {
+func serve(ctx context.Context, settings config.Config, listener net.Listener, target *screen.Screen, store *library.Library, covers *render.Renderer) error {
 	if err := target.Start(); err != nil {
 		return err
 	}
@@ -137,10 +138,11 @@ func serve(ctx context.Context, settings config.Config, listener net.Listener, t
 				var dialer net.Dialer
 				return dialer.DialContext(ctx, "unix", settings.SocketPath)
 			},
-			Sink:   target,
-			Covers: covers,
-			After:  time.After,
-			Report: func(err error) { log.Print(err) },
+			Sink:    target,
+			Covers:  covers,
+			Folders: music.Covers{Root: settings.Music, Decode: covers.Scale},
+			After:   time.After,
+			Report:  func(err error) { log.Print(err) },
 		}
 		tasks.Go(func() {
 			if err := runner.Run(ctx); err != nil {

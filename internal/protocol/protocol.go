@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path"
+	"strings"
 	"time"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
@@ -93,9 +95,15 @@ func state(view domain.View, data []byte) (domain.View, error) {
 		Error      *struct {
 			Code string `json:"code"`
 		} `json:"error"`
+		Path *string `json:"path"`
+		Song *struct {
+			Title    *string `json:"title"`
+			Artist   string  `json:"artist"`
+			LengthMS int64   `json:"length_ms"`
+		} `json:"song"`
 	}
 	err := json.Unmarshal(data, &s)
-	if err != nil || s.Status == nil || s.PositionMS == nil || s.Volume == nil || s.Shuffle == nil || s.Drive == nil {
+	if err != nil || s.Status == nil || s.PositionMS == nil || s.Volume == nil || s.Shuffle == nil || s.Drive == nil || (s.Song != nil && s.Song.Title == nil) {
 		return view, fmt.Errorf("%w: bad state data", ErrProtocol)
 	}
 	view.Status = *s.Status
@@ -111,6 +119,15 @@ func state(view domain.View, data []byte) (domain.View, error) {
 	if s.Error != nil {
 		view.ErrorCode = s.Error.Code
 	}
+	view.Path, view.Song = "", domain.Track{}
+	if s.Path != nil && *s.Path != "" {
+		view.Path = *s.Path
+		name := path.Base(view.Path)
+		view.Song.Title = strings.TrimSuffix(name, path.Ext(name))
+		if s.Song != nil {
+			view.Song = domain.Track{Title: *s.Song.Title, Artist: s.Song.Artist, Length: milliseconds(s.Song.LengthMS)}
+		}
+	}
 	return view, nil
 }
 
@@ -118,11 +135,16 @@ func position(view domain.View, data []byte) (domain.View, error) {
 	var p struct {
 		Track      *int   `json:"track"`
 		PositionMS *int64 `json:"position_ms"`
+		Path       string `json:"path"`
 	}
-	if err := json.Unmarshal(data, &p); err != nil || p.Track == nil || p.PositionMS == nil {
+	if err := json.Unmarshal(data, &p); err != nil || (p.Track == nil && p.Path == "") || p.PositionMS == nil {
 		return view, fmt.Errorf("%w: bad position data", ErrProtocol)
 	}
-	if *p.Track == view.Number {
+	current := p.Path == view.Path
+	if p.Track != nil {
+		current = *p.Track == view.Number
+	}
+	if current {
 		view.Position = milliseconds(*p.PositionMS)
 	}
 	return view, nil

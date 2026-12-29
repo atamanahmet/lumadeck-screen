@@ -20,8 +20,14 @@ const (
 )
 
 type fake struct {
-	view  domain.View
-	cover image.Image
+	view    domain.View
+	cover   image.Image
+	folders []string
+}
+
+func (f *fake) Folder(dir string) image.Image {
+	f.folders = append(f.folders, dir)
+	return image.NewUniform(nil)
 }
 
 func (f *fake) Playing(view domain.View, cover image.Image) error {
@@ -36,7 +42,7 @@ func (f *fake) Cover([]byte) image.Image { return image.NewUniform(nil) }
 func follow(lines ...string) (*fake, string, error) {
 	f := &fake{}
 	var sent bytes.Buffer
-	err := Follow(strings.NewReader(strings.Join(lines, "")), &sent, f, f)
+	err := Follow(strings.NewReader(strings.Join(lines, "")), &sent, f, f, f)
 	return f, sent.String(), err
 }
 
@@ -79,6 +85,65 @@ func TestFollow_IgnoresPositionOfAnotherTrack(t *testing.T) {
 	f, _, err := follow(state, `{"v":1,"event":"position","data":{"track":1,"position_ms":9000}}`+"\n")
 	if err != nil || f.view.Position != 0 {
 		t.Errorf("position %v, error %v, want 0", f.view.Position, err)
+	}
+}
+
+const (
+	fileState    = `{"v":1,"event":"state","data":{"status":"playing","track":null,"position_ms":0,"volume":80,"shuffle":false,"drive":"no_disc","disc_id":null,"error":null,"source":"files","path":"Artist - Album/01 - Song.flac","song":{"title":"Song","artist":"Artist","album":"Album","length_ms":200000}}}` + "\n"
+	filePosition = `{"v":1,"event":"position","data":{"track":null,"position_ms":1000,"path":"Artist - Album/01 - Song.flac"}}` + "\n"
+	cdPosition   = `{"v":1,"event":"position","data":{"track":2,"position_ms":1000,"path":null}}` + "\n"
+)
+
+func TestFollow_ShowsAFile(t *testing.T) {
+	second := strings.ReplaceAll(fileState, "01 - Song", "02 - Next")
+	f, sent, err := follow(fileState, filePosition, second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, known := f.view.Current()
+	want := domain.Track{Title: "Song", Artist: "Artist", Length: 200 * time.Second}
+	if !known || current != want || f.cover == nil {
+		t.Errorf("got %+v, cover %v", current, f.cover)
+	}
+	if len(f.folders) != 1 || f.folders[0] != "Artist - Album" || strings.Contains(sent, "disc.cover") {
+		t.Errorf("folders %q, sent %q", f.folders, sent)
+	}
+}
+
+func TestFollow_MovesTheProgressBothWays(t *testing.T) {
+	forward := strings.Replace(filePosition, "1000", "90000", 1)
+	other := strings.Replace(forward, "01 - Song", "02 - Next", 1)
+	for _, test := range []struct {
+		lines []string
+		want  time.Duration
+	}{
+		{[]string{fileState, filePosition}, time.Second},
+		{[]string{fileState, forward, filePosition}, time.Second},
+		{[]string{fileState, filePosition, other}, time.Second},
+		{[]string{fileState, filePosition, cdPosition}, time.Second},
+		{[]string{state, cdPosition}, time.Second},
+		{[]string{state, filePosition}, 0},
+	} {
+		f, _, err := follow(test.lines...)
+		if err != nil || f.view.Position != test.want {
+			t.Errorf("follow(%q) position %v, error %v, want %v", test.lines, f.view.Position, err, test.want)
+		}
+	}
+}
+
+func TestFollow_NamesAFileWithoutSongOrCover(t *testing.T) {
+	bare := `{"v":1,"event":"state","data":{"status":"playing","track":null,"position_ms":0,"volume":80,"shuffle":false,"drive":"ready","source":"files","path":"01 - Song.flac","song":null}}` + "\n"
+	f, _, err := follow(bare)
+	current, _ := f.view.Current()
+	if err != nil || current.Title != "01 - Song" || f.cover != nil || len(f.folders) != 0 {
+		t.Errorf("got %+v, folders %q, error %v", current, f.folders, err)
+	}
+}
+
+func TestFollow_RefusesPositionWithoutTrackAndPath(t *testing.T) {
+	_, _, err := follow(`{"v":1,"event":"position","data":{"track":null,"position_ms":1000,"path":null}}` + "\n")
+	if !errors.Is(err, protocol.ErrProtocol) {
+		t.Errorf("error %v, want protocol error", err)
 	}
 }
 

@@ -33,6 +33,8 @@ type Config struct {
 	StatePath    string `json:"state_path"`
 	AnimationDir string `json:"animation_dir"`
 	FontPath     string `json:"font_path"`
+	// Music is the music folder of the player, read for cover pictures.
+	Music string `json:"music"`
 }
 
 // Parse checks the config text. Unknown keys are an error.
@@ -68,6 +70,9 @@ func Parse(text []byte, runtimeDir, home string) (Config, error) {
 	}
 	if c.AnimationDir == "" {
 		c.AnimationDir = home + "/.local/share/lumadeck/animations"
+	}
+	if c.Music == "" {
+		c.Music = home + "/Music"
 	}
 	if runtimeDir == "" && (c.ControlPath == "" || (c.Player && c.SocketPath == "")) {
 		return Config{}, errors.New("XDG_RUNTIME_DIR is not set, set socket_path and control_socket_path")

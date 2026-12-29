@@ -10,6 +10,9 @@ func TestParse_DefaultsTheSocket(t *testing.T) {
 	if want := "/run/user/1000/lumadeck/player.sock"; got.SocketPath != want {
 		t.Errorf("socket %q, want %q", got.SocketPath, want)
 	}
+	if want := "/home/u/Music"; got.Music != want {
+		t.Errorf("music %q, want %q", got.Music, want)
+	}
 }
 
 func TestParse_PlayerIsOptional(t *testing.T) {

@@ -24,10 +24,16 @@ type Covers interface {
 	Cover(data []byte) image.Image
 }
 
+// Folders gives the cover of a folder of the music folder, nil when there is none.
+type Folders interface {
+	Folder(dir string) image.Image
+}
+
 type follower struct {
 	writer   io.Writer
 	sink     Sink
 	covers   Covers
+	folders  Folders
 	view     domain.View
 	cover    image.Image
 	coverKey domain.CoverKey
@@ -37,12 +43,13 @@ type follower struct {
 }
 
 // Follow passes on each change until the player closes the connection.
-func Follow(r io.Reader, w io.Writer, sink Sink, covers Covers) error {
+func Follow(r io.Reader, w io.Writer, sink Sink, covers Covers, folders Folders) error {
 	f := &follower{
-		writer: w,
-		sink:   sink,
-		covers: covers,
-		view:   domain.NewView(),
+		writer:  w,
+		sink:    sink,
+		covers:  covers,
+		folders: folders,
+		view:    domain.NewView(),
 	}
 	subscribeID, err := f.send("subscribe")
 	if err != nil {
@@ -117,6 +124,10 @@ func (f *follower) event(m protocol.Message) error {
 	}
 	f.cover, f.coverKey, f.coverID = nil, key, ""
 	if key == (domain.CoverKey{}) {
+		return nil
+	}
+	if key.Folder != "" {
+		f.cover = f.folders.Folder(key.Folder)
 		return nil
 	}
 	id, err := f.send("disc.cover")

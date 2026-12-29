@@ -22,9 +22,10 @@ type Dial func(context.Context) (io.ReadWriteCloser, error)
 
 // Runner keeps following the player across lost connections.
 type Runner struct {
-	Dial   Dial
-	Sink   Sink
-	Covers Covers
+	Dial    Dial
+	Sink    Sink
+	Covers  Covers
+	Folders Folders
 	// After is time.After outside tests.
 	After func(time.Duration) <-chan time.Time
 	// Report receives a problem when it first appears.
@@ -81,7 +82,7 @@ func (r Runner) session(ctx context.Context, sink Sink) error {
 	}
 	defer connection.Close()
 	defer context.AfterFunc(ctx, func() { connection.Close() })()
-	return Follow(connection, connection, sink, r.Covers)
+	return Follow(connection, connection, sink, r.Covers, r.Folders)
 }
 
 func problem(err error) domain.Problem {

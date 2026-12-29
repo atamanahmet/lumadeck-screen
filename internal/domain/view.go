@@ -1,7 +1,10 @@
 // Package domain holds what the screen shows. It does no I/O.
 package domain
 
-import "time"
+import (
+	"path"
+	"time"
+)
 
 // Track is one track of a disc.
 type Track struct {
@@ -11,6 +14,7 @@ type Track struct {
 }
 
 // View is the picture content. A Number of 0 means no current track.
+// A Path means a file plays instead of the CD.
 type View struct {
 	Status      string
 	Number      int
@@ -25,12 +29,17 @@ type View struct {
 	HasCover    bool
 	// ErrorCode is why playback last stopped, empty when nothing failed.
 	ErrorCode string
+	// Path is the file relative to the music folder, "/" separated.
+	Path string
+	Song Track
 }
 
 // CoverKey names a cover. The zero value means no cover.
 type CoverKey struct {
 	DiscID  string
 	Release string
+	// Folder is the album folder of a file, relative to the music folder.
+	Folder string
 }
 
 // NewView returns the view before the first event.
@@ -40,6 +49,9 @@ func NewView() View {
 
 // Current returns the current track.
 func (v View) Current() (Track, bool) {
+	if v.Path != "" {
+		return v.Song, true
+	}
 	if v.Number < 1 || v.Number > len(v.Tracks) {
 		return Track{}, false
 	}
@@ -48,6 +60,12 @@ func (v View) Current() (Track, bool) {
 
 // CoverKey returns the key of the cover of this view.
 func (v View) CoverKey() CoverKey {
+	if v.Path != "" {
+		if folder := path.Dir(v.Path); folder != "." {
+			return CoverKey{Folder: folder}
+		}
+		return CoverKey{}
+	}
 	if !v.HasCover || v.DiscID == "" || v.Release == "" {
 		return CoverKey{}
 	}

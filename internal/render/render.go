@@ -8,6 +8,7 @@ import (
 	"image/color"
 	_ "image/jpeg"
 	_ "image/png"
+	"io"
 	"os"
 	"time"
 
@@ -96,11 +97,20 @@ func load(path string) (*opentype.Font, error) {
 
 // Cover returns the cover scaled to fit, nil when the image cannot be used.
 func (r *Renderer) Cover(data []byte) image.Image {
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
+	return r.Scale(bytes.NewReader(data))
+}
+
+// Scale reads a picture and scales it to fit, nil when it cannot be used.
+// The size is checked before the pixels are decoded.
+func (r *Renderer) Scale(picture io.ReadSeeker) image.Image {
+	config, _, err := image.DecodeConfig(picture)
 	if err != nil || config.Width > maxCoverSide || config.Height > maxCoverSide {
 		return nil
 	}
-	source, _, err := image.Decode(bytes.NewReader(data))
+	if _, err := picture.Seek(0, io.SeekStart); err != nil {
+		return nil
+	}
+	source, _, err := image.Decode(picture)
 	if err != nil {
 		return nil
 	}
@@ -123,13 +133,17 @@ func (r *Renderer) Message(text string) *image.RGBA {
 
 // View draws the now playing view.
 func (r *Renderer) View(view domain.View, cover image.Image) *image.RGBA {
-	if text, ok := driveText[view.Drive]; ok {
+	if text, ok := driveText[view.Drive]; ok && view.Path == "" {
 		return r.Message(text)
 	}
 	picture := blank()
 	current, known := view.Current()
 	if cover == nil {
-		centre(picture, 80, fmt.Sprintf("%d/%d", max(view.Number, 1), len(view.Tracks)), r.big, accent)
+		big := "FLAC"
+		if view.Path == "" {
+			big = fmt.Sprintf("%d/%d", max(view.Number, 1), len(view.Tracks))
+		}
+		centre(picture, 80, big, r.big, accent)
 	} else {
 		at := image.Pt((Size-cover.Bounds().Dx())/2, margin)
 		draw.Draw(picture, cover.Bounds().Add(at), cover, cover.Bounds().Min, draw.Over)
@@ -139,7 +153,7 @@ func (r *Renderer) View(view domain.View, cover image.Image) *image.RGBA {
 		title = fmt.Sprintf("%d tracks", len(view.Tracks))
 	}
 	artist := current.Artist
-	if artist == "" {
+	if artist == "" && view.Path == "" {
 		artist = view.AlbumArtist
 	}
 	centre(picture, 162, title, r.title, white)
@@ -147,7 +161,11 @@ func (r *Renderer) View(view domain.View, cover image.Image) *image.RGBA {
 	bar(picture, view.Position, current.Length)
 
 	bottom := 212 + r.small.Metrics().Ascent.Ceil()
-	text(picture, margin, bottom, clock(view.Position)+" / "+clock(current.Length), r.small, white)
+	times := clock(view.Position)
+	if current.Length > 0 {
+		times += " / " + clock(current.Length)
+	}
+	text(picture, margin, bottom, times, r.small, white)
 	right := fmt.Sprintf("vol %d", view.Volume)
 	if view.Shuffle {
 		right = "shuf  " + right

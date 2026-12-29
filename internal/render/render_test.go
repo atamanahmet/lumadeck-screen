@@ -61,6 +61,17 @@ func TestRenderer_ShowsPlaybackError(t *testing.T) {
 	}
 }
 
+func TestRenderer_ShowsAFileWithoutADisc(t *testing.T) {
+	r, err := New("missing.ttf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	view := domain.View{Status: "playing", Drive: "no_disc", Path: "Album/01.flac", Song: domain.Track{Title: "Song"}}
+	if bytes.Equal(r.View(view, nil).Pix, r.Message("No disc").Pix) {
+		t.Error("a playing file is hidden by the drive state")
+	}
+}
+
 func FuzzRenderer_Cover(f *testing.F) {
 	r, err := New("missing.ttf")
 	if err != nil {
