@@ -47,7 +47,7 @@ At most 8 clients can be connected at once, a further one is closed.
 
 Screen state, always sent whole:
 
-    {"mode":"auto","showing":"animation","animation":"rain","player":"connected","error":null}
+    {"mode":"auto","showing":"animation","animation":"rain","player":"connected","error":null,"picture":{"brightness":100,"contrast":100,"gamma":100,"saturation":100}}
 
 | Field | Values |
 |---|---|
@@ -56,6 +56,18 @@ Screen state, always sent whole:
 | `animation` | selected name, or `null` |
 | `player` | `disabled`, `connected`, `unreachable` |
 | `error` | `null`, or `{code, message}` |
+| `picture` | picture settings |
+
+Picture settings, whole numbers in percent. 100 changes nothing and is the default.
+
+| Field | Range | Effect |
+|---|---|---|
+| `brightness` | 10 to 150 | multiplies every channel |
+| `contrast` | 50 to 200 | spreads the channels around the middle |
+| `gamma` | 50 to 250 | `out = in^(gamma/100)`, above 100 darkens the middle tones |
+| `saturation` | 0 to 200 | 0 is grey |
+
+They apply to everything on the panel, not to thumbnails, in the order saturation, contrast, brightness, gamma. Mode `off` stays black. They survive a restart. This is done in software, the backlight does not dim.
 
 Animation:
 
@@ -69,6 +81,7 @@ Animation:
 | `subscribe` | `{topics:["screen","animations"]}` | `{}` | `invalid_args` |
 | `screen.state` | | screen state | |
 | `screen.set_mode` | `{mode}` | screen state | `invalid_args`, `unavailable` |
+| `screen.set_picture` | `{brightness, contrast, gamma, saturation}`, all required | screen state | `invalid_args` |
 | `anim.list` | | `{animations:[...]}` | |
 | `anim.select` | `{name}` | screen state | `not_found` |
 | `anim.remove` | `{name}` | `{}` | `not_found` |
@@ -124,12 +137,14 @@ An animation is one GIF file. It is data only, the service never runs anything f
 
     lumadeck-screenctl status
     lumadeck-screenctl mode auto
+    lumadeck-screenctl picture gamma=130 saturation=120
+    lumadeck-screenctl picture reset
     lumadeck-screenctl anim list
     lumadeck-screenctl anim add rain.gif [name]
     lumadeck-screenctl anim use rain
     lumadeck-screenctl anim rm rain
 
-Without a name, `add` uses the file name in lower case with spaces as `-`. `-socket <path>` before the command picks another socket.
+`picture` keeps the values that are not named. Without a name, `add` uses the file name in lower case with spaces as `-`. `-socket <path>` before the command picks another socket.
 
 ## 10. Desktop and phone
 

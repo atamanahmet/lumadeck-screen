@@ -55,4 +55,5 @@ type ScreenState struct {
 	Animation string
 	Player    PlayerLink
 	Problem   Problem
+	Picture   Picture
 }

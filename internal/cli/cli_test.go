@@ -20,6 +20,7 @@ import (
 type panel struct{}
 
 func (panel) Show(*image.RGBA) error                    { return nil }
+func (panel) Adjust(domain.Picture)                     {}
 func (panel) View(domain.View, image.Image) *image.RGBA { return nil }
 func (panel) Message(string) *image.RGBA                { return nil }
 
@@ -108,6 +109,12 @@ func TestRun_AddsUsesAndRemoves(t *testing.T) {
 		{[]string{"mode", "off"}, 0, ""},
 		{[]string{"status"}, 0, "showing:   off"},
 		{[]string{"mode", "disco"}, 1, "invalid_args"},
+		{[]string{"picture", "gamma=130", "saturation=120"}, 0, ""},
+		{[]string{"picture", "brightness=80"}, 0, ""},
+		{[]string{"status"}, 0, "picture:   brightness=80 contrast=100 gamma=130 saturation=120"},
+		{[]string{"picture", "gamma=999"}, 1, "invalid_args"},
+		{[]string{"picture", "reset"}, 0, ""},
+		{[]string{"status"}, 0, "picture:   brightness=100 contrast=100 gamma=100 saturation=100"},
 		{[]string{"anim", "rm", "heavy-rain"}, 0, ""},
 		{[]string{"anim", "use", "heavy-rain"}, 1, "not_found"},
 	} {
@@ -127,6 +134,10 @@ func TestRun_ExplainsUsageAndMissingService(t *testing.T) {
 	}{
 		{nil, 2, "usage:"},
 		{[]string{"anim", "add"}, 2, "usage:"},
+		{[]string{"picture"}, 2, "usage:"},
+		{[]string{"picture", "gamma"}, 2, "usage:"},
+		{[]string{"picture", "hue=1"}, 2, "usage:"},
+		{[]string{"picture", "gamma=1", "gamma=2"}, 2, "usage:"},
 		{[]string{"-nope", "status"}, 2, "usage:"},
 		{[]string{"status"}, 1, "XDG_RUNTIME_DIR"},
 		{[]string{"-socket", "missing.sock", "status"}, 1, "connect to the screen service"},

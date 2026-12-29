@@ -11,11 +11,14 @@ import (
 )
 
 type fake struct {
-	lit bool
-	err error
+	lit     bool
+	err     error
+	applied domain.Picture
+	shows   int
 }
 
-func (f *fake) Show(*image.RGBA) error                    { return f.err }
+func (f *fake) Show(*image.RGBA) error                    { f.shows++; return f.err }
+func (f *fake) Adjust(p domain.Picture)                   { f.applied = p }
 func (f *fake) View(domain.View, image.Image) *image.RGBA { return nil }
 func (f *fake) Message(string) *image.RGBA                { return nil }
 func (f *fake) Set(on bool) error                         { f.lit = on; return nil }
@@ -147,6 +150,33 @@ func TestScreen_WithoutPlayer(t *testing.T) {
 	}
 	if err := s.SetMode(domain.ModeNowPlaying); !errors.Is(err, ErrUnavailable) {
 		t.Errorf("SetMode() = %v, want %v", err, ErrUnavailable)
+	}
+}
+
+func TestScreen_AppliesPictureExceptWhenOff(t *testing.T) {
+	f := &fake{}
+	s := build(f, false, domain.ModeAuto)
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if f.applied != domain.DefaultPicture() {
+		t.Errorf("start applied %+v", f.applied)
+	}
+	changed, stop := s.Watch()
+	defer stop()
+	want := domain.Picture{Brightness: 80, Contrast: 120, Gamma: 130, Saturation: 90}
+	shows := f.shows
+	if err := s.SetPicture(want); err != nil {
+		t.Fatal(err)
+	}
+	if f.applied != want || f.shows != shows+1 || s.State().Picture != want || len(changed) != 1 {
+		t.Errorf("applied %+v, shows %d, state %+v", f.applied, f.shows-shows, s.State())
+	}
+	if err := s.SetMode(domain.ModeOff); err != nil {
+		t.Fatal(err)
+	}
+	if f.applied != domain.DefaultPicture() || s.State().Picture != want {
+		t.Errorf("off applied %+v, state %+v", f.applied, s.State().Picture)
 	}
 }
 

@@ -51,6 +51,11 @@ func (c *Client) SetMode(mode string) error {
 	return c.call("screen.set_mode", map[string]string{"mode": mode}, nil)
 }
 
+// SetPicture changes the picture settings.
+func (c *Client) SetPicture(settings control.Picture) error {
+	return c.call("screen.set_picture", settings, nil)
+}
+
 // Animations lists the installed animations.
 func (c *Client) Animations() ([]control.Animation, error) {
 	var list control.AnimationList

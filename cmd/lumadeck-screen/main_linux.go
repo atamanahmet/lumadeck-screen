@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/atamanahmet/lumadeck-screen/internal/adjust"
 	"github.com/atamanahmet/lumadeck-screen/internal/app"
 	"github.com/atamanahmet/lumadeck-screen/internal/config"
 	"github.com/atamanahmet/lumadeck-screen/internal/domain"
@@ -98,7 +99,7 @@ func run() error {
 		return err
 	}
 	options := screen.Options{
-		Display:   panel,
+		Display:   adjust.New(panel),
 		Renderer:  renderer,
 		Player:    settings.Player,
 		Selection: selection,

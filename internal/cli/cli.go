@@ -9,17 +9,22 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/atamanahmet/lumadeck-screen/internal/animation"
 	"github.com/atamanahmet/lumadeck-screen/internal/client"
 	"github.com/atamanahmet/lumadeck-screen/internal/control"
+	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
 
 const usage = `usage: lumadeck-screenctl [-socket path] <command>
 
   status
   mode auto|now_playing|animation|off
+  picture [brightness=N] [contrast=N] [gamma=N] [saturation=N]
+  picture reset
   anim list
   anim add <file.gif> [name]
   anim use <name>
@@ -72,6 +77,12 @@ func parse(args []string) (command, error) {
 		return status, nil
 	case len(args) == 2 && args[0] == "mode":
 		return func(c *client.Client, _ io.Writer) error { return c.SetMode(args[1]) }, nil
+	case len(args) == 2 && args[0] == "picture" && args[1] == "reset":
+		return func(c *client.Client, _ io.Writer) error {
+			return c.SetPicture(control.Picture(domain.DefaultPicture()))
+		}, nil
+	case len(args) >= 2 && args[0] == "picture":
+		return picture(args[1:])
 	case len(args) == 2 && args[0] == "anim" && args[1] == "list":
 		return list, nil
 	case (len(args) == 3 || len(args) == 4) && args[0] == "anim" && args[1] == "add":
@@ -99,10 +110,45 @@ func status(c *client.Client, out io.Writer) error {
 		selected = *state.Animation
 	}
 	fmt.Fprintf(out, "mode:      %s\nshowing:   %s\nanimation: %s\nplayer:    %s\n", state.Mode, state.Showing, selected, state.Player)
+	p := state.Picture
+	fmt.Fprintf(out, "picture:   brightness=%d contrast=%d gamma=%d saturation=%d\n", p.Brightness, p.Contrast, p.Gamma, p.Saturation)
 	if state.Error != nil {
 		fmt.Fprintf(out, "error:     %s\n", state.Error.Message)
 	}
 	return nil
+}
+
+// picture reads name=value pairs. Values not named stay as the screen has them.
+func picture(pairs []string) (command, error) {
+	changes := map[string]int{}
+	for _, pair := range pairs {
+		name, text, _ := strings.Cut(pair, "=")
+		value, err := strconv.Atoi(text)
+		_, repeated := changes[name]
+		known := slices.Contains([]string{"brightness", "contrast", "gamma", "saturation"}, name)
+		if err != nil || repeated || !known {
+			return nil, errUsage
+		}
+		changes[name] = value
+	}
+	return func(c *client.Client, _ io.Writer) error {
+		state, err := c.State()
+		if err != nil {
+			return err
+		}
+		settings := state.Picture
+		for name, field := range map[string]*int{
+			"brightness": &settings.Brightness,
+			"contrast":   &settings.Contrast,
+			"gamma":      &settings.Gamma,
+			"saturation": &settings.Saturation,
+		} {
+			if value, ok := changes[name]; ok {
+				*field = value
+			}
+		}
+		return c.SetPicture(settings)
+	}, nil
 }
 
 func list(c *client.Client, out io.Writer) error {

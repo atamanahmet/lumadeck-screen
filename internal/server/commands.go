@@ -31,6 +31,11 @@ type arguments struct {
 	Upload string      `json:"upload"`
 	Offset int64       `json:"offset"`
 	Data   []byte      `json:"data"`
+
+	Brightness *int `json:"brightness"`
+	Contrast   *int `json:"contrast"`
+	Gamma      *int `json:"gamma"`
+	Saturation *int `json:"saturation"`
 }
 
 // session is the state of one connection.
@@ -105,6 +110,15 @@ func (s *session) command(cmd string, args arguments) (any, error) {
 			return nil, err
 		}
 		return control.State(s.screen.State()), nil
+	case "screen.set_picture":
+		settings, ok := args.picture()
+		if !ok {
+			return nil, errArguments
+		}
+		if err := s.screen.SetPicture(settings); err != nil {
+			return nil, err
+		}
+		return control.State(s.screen.State()), nil
 	case "anim.list":
 		return control.Animations(s.library.List()), nil
 	case "anim.select":
@@ -151,6 +165,15 @@ func (s *session) command(cmd string, args arguments) (any, error) {
 		return control.FromAnimation(installed), nil
 	}
 	return nil, errUnknown
+}
+
+// picture returns the settings when all four are given and in range.
+func (a arguments) picture() (domain.Picture, bool) {
+	if a.Brightness == nil || a.Contrast == nil || a.Gamma == nil || a.Saturation == nil {
+		return domain.Picture{}, false
+	}
+	settings := domain.Picture{Brightness: *a.Brightness, Contrast: *a.Contrast, Gamma: *a.Gamma, Saturation: *a.Saturation}
+	return settings, settings.Valid()
 }
 
 func subscription(names *[]string) *topics {

@@ -14,4 +14,5 @@ type Animation struct {
 type Selection struct {
 	Mode      Mode
 	Animation string
+	Picture   Picture
 }

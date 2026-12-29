@@ -25,6 +25,7 @@ const (
 type Screen interface {
 	State() domain.ScreenState
 	SetMode(domain.Mode) error
+	SetPicture(domain.Picture) error
 	Select(name string) error
 	Forget(name string) error
 	Watch() (<-chan struct{}, func())

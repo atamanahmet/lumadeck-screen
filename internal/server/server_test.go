@@ -26,6 +26,7 @@ import (
 type panel struct{}
 
 func (panel) Show(*image.RGBA) error                    { return nil }
+func (panel) Adjust(domain.Picture)                     {}
 func (panel) View(domain.View, image.Image) *image.RGBA { return nil }
 func (panel) Message(string) *image.RGBA                { return nil }
 
@@ -98,7 +99,7 @@ func exchange(t *testing.T, connection net.Conn, reader *bufio.Reader, request s
 
 func TestServe_AnswersAndSendsEvents(t *testing.T) {
 	connection, reader := start(t)
-	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"subscribe","args":{"topics":["screen"]}}`, `"id":"1","ok":true`, `"event":"screen","data":{"mode":"auto","showing":"idle","animation":null,"player":"disabled","error":null}`)
+	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"subscribe","args":{"topics":["screen"]}}`, `"id":"1","ok":true`, `"event":"screen","data":{"mode":"auto","showing":"idle","animation":null,"player":"disabled","error":null,"picture":{"brightness":100,"contrast":100,"gamma":100,"saturation":100}}`)
 	exchange(t, connection, reader, `{"v":1,"id":"2","cmd":"screen.set_mode","args":{"mode":"off"}}`)
 	got := ""
 	for range 2 {
@@ -115,6 +116,12 @@ func TestServe_AnswersAndSendsEvents(t *testing.T) {
 	}
 }
 
+func TestServe_SetsPicture(t *testing.T) {
+	connection, reader := start(t)
+	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"screen.set_picture","args":{"brightness":80,"contrast":120,"gamma":130,"saturation":0}}`,
+		`"picture":{"brightness":80,"contrast":120,"gamma":130,"saturation":0}`)
+}
+
 func TestServe_IgnoresUnknownTopics(t *testing.T) {
 	connection, reader := start(t)
 	exchange(t, connection, reader, `{"v":1,"id":"1","cmd":"subscribe","args":{"topics":["x","screen"]}}`, `"id":"1","ok":true`, `"event":"screen"`)
@@ -128,9 +135,12 @@ func TestServe_RefusesBadRequests(t *testing.T) {
 		`junk`:                               `"id":null,"ok":false,"error":{"code":"bad_request"`,
 		`{"v":2,"id":"1","cmd":"hello"}`:     `"code":"unsupported_version"`,
 		`{"v":1,"id":"2","cmd":"anim.play"}`: `"code":"unknown_command"`,
-		`{"v":1,"id":"3","cmd":"subscribe","args":{"topics":"screen"}}`:          `"code":"invalid_args"`,
-		`{"v":1,"id":"4","cmd":"screen.set_mode","args":{"mode":"disco"}}`:       `"code":"invalid_args"`,
-		`{"v":1,"id":"5","cmd":"screen.set_mode","args":{"mode":"now_playing"}}`: `"code":"unavailable"`,
+		`{"v":1,"id":"3","cmd":"subscribe","args":{"topics":"screen"}}`:                                                      `"code":"invalid_args"`,
+		`{"v":1,"id":"6","cmd":"screen.set_picture","args":{"brightness":100,"contrast":100,"gamma":100}}`:                   `"code":"invalid_args"`,
+		`{"v":1,"id":"7","cmd":"screen.set_picture","args":{"brightness":9,"contrast":100,"gamma":100,"saturation":100}}`:    `"code":"invalid_args"`,
+		`{"v":1,"id":"8","cmd":"screen.set_picture","args":{"brightness":99.5,"contrast":100,"gamma":100,"saturation":100}}`: `"code":"invalid_args"`,
+		`{"v":1,"id":"4","cmd":"screen.set_mode","args":{"mode":"disco"}}`:                                                   `"code":"invalid_args"`,
+		`{"v":1,"id":"5","cmd":"screen.set_mode","args":{"mode":"now_playing"}}`:                                             `"code":"unavailable"`,
 	} {
 		exchange(t, connection, reader, request, want)
 	}

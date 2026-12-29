@@ -79,6 +79,8 @@ From the Pi, with the service running:
 
     ~/lumadeck-screenctl status
     ~/lumadeck-screenctl mode auto
+    ~/lumadeck-screenctl picture gamma=130 saturation=120
+    ~/lumadeck-screenctl picture reset
     ~/lumadeck-screenctl anim add rain.gif
     ~/lumadeck-screenctl anim use rain
     ~/lumadeck-screenctl anim list

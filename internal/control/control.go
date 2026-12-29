@@ -107,11 +107,20 @@ type ScreenState struct {
 	Animation *string           `json:"animation"`
 	Player    domain.PlayerLink `json:"player"`
 	Error     *Error            `json:"error"`
+	Picture   Picture           `json:"picture"`
+}
+
+// Picture is the picture settings on the wire.
+type Picture struct {
+	Brightness int `json:"brightness"`
+	Contrast   int `json:"contrast"`
+	Gamma      int `json:"gamma"`
+	Saturation int `json:"saturation"`
 }
 
 // State converts a screen state to its wire form.
 func State(state domain.ScreenState) ScreenState {
-	wire := ScreenState{Mode: state.Mode, Showing: state.Showing, Player: state.Player}
+	wire := ScreenState{Mode: state.Mode, Showing: state.Showing, Player: state.Player, Picture: Picture(state.Picture)}
 	if state.Animation != "" {
 		wire.Animation = &state.Animation
 	}

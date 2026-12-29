@@ -16,9 +16,10 @@ import (
 // ErrUnavailable means the mode needs a player and none is configured.
 var ErrUnavailable = errors.New("no player is configured")
 
-// Display shows a picture.
+// Display shows a picture with the colour settings.
 type Display interface {
 	Show(*image.RGBA) error
+	Adjust(domain.Picture)
 }
 
 // Renderer makes the pictures.
@@ -60,6 +61,7 @@ type Screen struct {
 	choosing sync.Mutex
 	options  Options
 	mode     domain.Mode
+	settings domain.Picture
 	link     domain.PlayerLink
 	problem  domain.Problem
 	view     domain.View
@@ -79,6 +81,7 @@ func New(options Options) *Screen {
 	s := &Screen{
 		options:  options,
 		mode:     options.Selection.Mode,
+		settings: options.Selection.Picture,
 		wake:     make(chan struct{}, 1),
 		link:     domain.PlayerUnreachable,
 		view:     domain.NewView(),
@@ -90,6 +93,9 @@ func New(options Options) *Screen {
 	}
 	if !s.mode.Valid() || (s.mode == domain.ModeNowPlaying && !options.Player) {
 		s.mode = domain.ModeAuto
+	}
+	if !s.settings.Valid() {
+		s.settings = domain.DefaultPicture()
 	}
 	if s.options.After == nil {
 		s.options.After = time.After
@@ -124,7 +130,7 @@ func (s *Screen) Select(name string) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if err := s.save(s.mode, name); err != nil {
+	if err := s.save(s.mode, name, s.settings); err != nil {
 		return err
 	}
 	s.use(name, frames)
@@ -140,7 +146,7 @@ func (s *Screen) Forget(name string) error {
 	if name != s.name {
 		return nil
 	}
-	if err := s.save(s.mode, ""); err != nil {
+	if err := s.save(s.mode, "", s.settings); err != nil {
 		return err
 	}
 	s.use("", nil)
@@ -188,8 +194,8 @@ func (s *Screen) use(name string, frames Frames) {
 	}
 }
 
-func (s *Screen) save(mode domain.Mode, name string) error {
-	if err := s.options.Save(domain.Selection{Mode: mode, Animation: name}); err != nil {
+func (s *Screen) save(mode domain.Mode, name string, settings domain.Picture) error {
+	if err := s.options.Save(domain.Selection{Mode: mode, Animation: name, Picture: settings}); err != nil {
 		return fmt.Errorf("save selection: %w", err)
 	}
 	return nil
@@ -220,10 +226,21 @@ func (s *Screen) SetMode(mode domain.Mode) error {
 	if mode == domain.ModeNowPlaying && !s.options.Player {
 		return ErrUnavailable
 	}
-	if err := s.save(mode, s.name); err != nil {
+	if err := s.save(mode, s.name, s.settings); err != nil {
 		return err
 	}
 	s.mode = mode
+	return s.draw()
+}
+
+// SetPicture saves and applies the picture settings. They must be valid.
+func (s *Screen) SetPicture(settings domain.Picture) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.save(s.mode, s.name, settings); err != nil {
+		return err
+	}
+	s.settings = settings
 	return s.draw()
 }
 
@@ -256,11 +273,17 @@ func (s *Screen) Failed() <-chan error {
 func (s *Screen) Off() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.options.Display.Adjust(domain.DefaultPicture())
 	return errors.Join(s.options.Display.Show(s.options.Renderer.Message("")), s.light(false))
 }
 
 func (s *Screen) draw() error {
 	picture, showing := s.picture()
+	if showing == domain.ShowingOff {
+		s.options.Display.Adjust(domain.DefaultPicture())
+	} else {
+		s.options.Display.Adjust(s.settings)
+	}
 	err := s.options.Display.Show(picture)
 	if err == nil {
 		err = s.light(showing != domain.ShowingOff)
@@ -272,12 +295,16 @@ func (s *Screen) draw() error {
 		}
 		return err
 	}
-	state := domain.ScreenState{Mode: s.mode, Showing: showing, Animation: s.name, Player: s.link, Problem: s.problem}
+	state := domain.ScreenState{Mode: s.mode, Showing: showing, Animation: s.name, Player: s.link, Problem: s.problem, Picture: s.settings}
 	if state != s.state {
+		previous := s.state
+		previous.Picture = state.Picture
 		s.state = state
-		select {
-		case s.wake <- struct{}{}:
-		default:
+		if previous != state {
+			select {
+			case s.wake <- struct{}{}:
+			default:
+			}
 		}
 		for watcher := range s.watchers {
 			select {
