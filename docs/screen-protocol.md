@@ -47,7 +47,7 @@ At most 8 clients can be connected at once, a further one is closed.
 
 Screen state, always sent whole:
 
-    {"mode":"auto","showing":"animation","animation":"rain","player":"connected","error":null,"picture":{"brightness":100,"contrast":100,"gamma":100,"saturation":100}}
+    {"mode":"auto","showing":"animation","animation":"rain","player":"connected","error":null,"picture":{"brightness":100,"contrast":100,"gamma":100,"saturation":100,"fit":"fit"}}
 
 | Field | Values |
 |---|---|
@@ -67,7 +67,15 @@ Picture settings, whole numbers in percent. 100 changes nothing and is the defau
 | `gamma` | 50 to 250 | `out = in^(gamma/100)`, above 100 darkens the middle tones |
 | `saturation` | 0 to 200 | 0 is grey |
 
-They apply to everything on the panel, not to thumbnails, in the order saturation, contrast, brightness, gamma. Mode `off` stays black. They survive a restart. This is done in software, the backlight does not dim.
+| Field | Values | Effect |
+|---|---|---|
+| `fit` | `fit` (default) | keeps the shape, black bars |
+| | `fill` | keeps the shape, crops to the middle |
+| | `stretch` | fills the panel, shape changes |
+
+`fit` scales animations, also small ones up, with the nearest pixel. In `screen.set_picture` it may be left out, then it stays as it is.
+
+The colour values apply to everything on the panel, not to thumbnails, in the order saturation, contrast, brightness, gamma. Mode `off` stays black. They survive a restart. This is done in software, the backlight does not dim.
 
 Animation:
 
@@ -81,7 +89,7 @@ Animation:
 | `subscribe` | `{topics:["screen","animations"]}` | `{}` | `invalid_args` |
 | `screen.state` | | screen state | |
 | `screen.set_mode` | `{mode}` | screen state | `invalid_args`, `unavailable` |
-| `screen.set_picture` | `{brightness, contrast, gamma, saturation}`, all required | screen state | `invalid_args` |
+| `screen.set_picture` | `{brightness, contrast, gamma, saturation, fit?}` | screen state | `invalid_args` |
 | `anim.list` | | `{animations:[...]}` | |
 | `anim.select` | `{name}` | screen state | `not_found` |
 | `anim.remove` | `{name}` | `{}` | `not_found` |
@@ -117,9 +125,9 @@ An animation is one GIF file. It is data only, the service never runs anything f
 
 | Limit (proposed) | Value |
 |---|---|
-| Size in pixels | 240x240 or smaller, centred on black |
+| Size in pixels | 480x480 or smaller, scaled to the panel, see `fit` |
 | File size | 4 MiB |
-| Frames | 200 |
+| Decoded frames | 32 MiB, each frame counts its width times height plus 8 KiB |
 | Frame time | at least 66 ms, shorter is raised to it |
 | Installed | 100 files, 100 MiB in all |
 
@@ -128,7 +136,7 @@ An animation is one GIF file. It is data only, the service never runs anything f
 - Frames are counted before the file is decoded, so a small file cannot use up the memory.
 - Allowed extensions: graphic control, comment and application. A file with a plain text extension is refused.
 - Files are kept in `~/.local/share/lumadeck/animations`. A file is moved into place only after its hash and limits pass.
-- An upload also saves `<name>.thumb`: the first frame as a one frame GIF, on a black canvas of the GIF's logical size. It is at most 128 KiB, so the reply fits one line. It does not count in the installed limits.
+- An upload also saves `<name>.thumb`: the first frame as a one frame GIF, on a black canvas of the GIF's logical size, scaled down to fit 240x240 when larger. It is at most 128 KiB, so the reply fits one line. It does not count in the installed limits.
 - Animations installed without a thumbnail stay without one.
 
 ## 9. CLI
@@ -137,7 +145,7 @@ An animation is one GIF file. It is data only, the service never runs anything f
 
     lumadeck-screenctl status
     lumadeck-screenctl mode auto
-    lumadeck-screenctl picture gamma=130 saturation=120
+    lumadeck-screenctl picture gamma=130 saturation=120 fit=fill
     lumadeck-screenctl picture reset
     lumadeck-screenctl anim list
     lumadeck-screenctl anim add rain.gif [name]

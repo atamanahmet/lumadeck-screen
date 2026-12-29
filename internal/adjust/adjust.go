@@ -42,7 +42,7 @@ func (f *Filter) Adjust(settings domain.Picture) {
 
 // Show sends a changed copy, the picture itself is not modified.
 func (f *Filter) Show(picture *image.RGBA) error {
-	if f.settings == domain.DefaultPicture() {
+	if !f.settings.ChangesColours() {
 		return f.display.Show(picture)
 	}
 	bounds := picture.Bounds()

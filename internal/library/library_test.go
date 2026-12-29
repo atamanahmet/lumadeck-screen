@@ -132,7 +132,7 @@ func TestLibrary_LargestThumbnailIsServed(t *testing.T) {
 	for i := range palette {
 		palette[i] = color.Gray{Y: uint8(i)}
 	}
-	noise := image.NewPaletted(image.Rect(0, 0, 240, 240), palette)
+	noise := image.NewPaletted(image.Rect(0, 0, 480, 480), palette)
 	random := rand.NewChaCha8([32]byte{})
 	random.Read(noise.Pix)
 	var out bytes.Buffer

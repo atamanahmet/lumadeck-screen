@@ -7,13 +7,17 @@ import (
 	"image/draw"
 	"image/gif"
 	"time"
+
+	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
 
 // Player draws the frames of one animation in order. It is not safe for concurrent use.
 type Player struct {
 	source        *gif.GIF
 	canvas, saved *image.RGBA
-	offset        image.Point
+	out           *image.RGBA
+	// columns and rows give the source pixel of each panel pixel.
+	columns, rows [panelSide]int
 	next          int
 }
 
@@ -26,13 +30,15 @@ func Open(data []byte) (*Player, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
-	bounds := image.Rect(0, 0, maxSide, maxSide)
-	return &Player{
+	bounds := image.Rect(0, 0, source.Config.Width, source.Config.Height)
+	player := &Player{
 		source: source,
 		canvas: image.NewRGBA(bounds),
 		saved:  image.NewRGBA(bounds),
-		offset: image.Pt((maxSide-source.Config.Width)/2, (maxSide-source.Config.Height)/2),
-	}, nil
+		out:    image.NewRGBA(image.Rect(0, 0, panelSide, panelSide)),
+	}
+	player.Fit(domain.FitInside)
+	return player, nil
 }
 
 // Next returns the next 240x240 picture and how long to show it. A zero time means it never changes.
@@ -46,19 +52,19 @@ func (p *Player) Next() (*image.RGBA, time.Duration) {
 		p.dispose(i - 1)
 	}
 	frame := p.source.Image[i]
-	area := frame.Bounds().Add(p.offset)
+	area := frame.Bounds()
 	if p.source.Disposal[i] == gif.DisposalPrevious {
 		copy(p.saved.Pix, p.canvas.Pix)
 	}
-	draw.Draw(p.canvas, area, frame, frame.Bounds().Min, draw.Over)
+	draw.Draw(p.canvas, area, frame, area.Min, draw.Over)
 	if len(p.source.Image) == 1 {
-		return p.canvas, 0
+		return p.scale(), 0
 	}
-	return p.canvas, max(time.Duration(p.source.Delay[i])*10*time.Millisecond, minDelay)
+	return p.scale(), max(time.Duration(p.source.Delay[i])*10*time.Millisecond, minDelay)
 }
 
 func (p *Player) dispose(i int) {
-	area := p.source.Image[i].Bounds().Add(p.offset)
+	area := p.source.Image[i].Bounds()
 	switch p.source.Disposal[i] {
 	case gif.DisposalBackground:
 		draw.Draw(p.canvas, area, image.Black, image.Point{}, draw.Src)

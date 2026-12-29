@@ -15,7 +15,7 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	for _, want := range []domain.Selection{
 		{Mode: domain.ModeOff, Picture: domain.DefaultPicture()},
-		{Mode: domain.ModeAnimation, Animation: "rain", Picture: domain.Picture{Brightness: 80, Contrast: 120, Gamma: 130, Saturation: 0}},
+		{Mode: domain.ModeAnimation, Animation: "rain", Picture: domain.Picture{Brightness: 80, Contrast: 120, Gamma: 130, Saturation: 0, Fit: domain.FitFill}},
 	} {
 		if err := Save(path, want); err != nil {
 			t.Fatal(err)
@@ -26,7 +26,7 @@ func TestSaveAndLoad(t *testing.T) {
 	}
 	for saved, want := range map[string]domain.Picture{
 		`{"mode":"off"}`: domain.DefaultPicture(),
-		`{"mode":"off","picture":{"brightness":5,"gamma":130}}`: {Brightness: 100, Contrast: 100, Gamma: 130, Saturation: 100},
+		`{"mode":"off","picture":{"brightness":5,"gamma":130}}`: {Brightness: 100, Contrast: 100, Gamma: 130, Saturation: 100, Fit: domain.FitInside},
 	} {
 		if err := os.WriteFile(path, []byte(saved), 0o600); err != nil {
 			t.Fatal(err)

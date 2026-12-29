@@ -9,7 +9,8 @@ import (
 	"slices"
 )
 
-// Thumbnail returns the first frame as a single frame GIF, on a black canvas of the logical size.
+// Thumbnail returns the first frame as a single frame GIF on a black canvas. The canvas has the
+// logical size, scaled down to fit 240x240 when larger.
 func (p *Player) Thumbnail() ([]byte, error) {
 	frame := p.source.Image[0]
 	palette := slices.Clone(frame.Palette)
@@ -21,15 +22,21 @@ func (p *Player) Thumbnail() ([]byte, error) {
 	if len(palette) < 256 {
 		palette = append(palette, color.Black)
 	}
-	canvas := image.NewPaletted(image.Rect(0, 0, p.source.Config.Width, p.source.Config.Height), palette)
-	black := uint8(palette.Index(color.Black))
-	for i := range canvas.Pix {
-		canvas.Pix[i] = black
+	width, height := p.source.Config.Width, p.source.Config.Height
+	smallWidth, smallHeight := width, height
+	if max(width, height) > panelSide {
+		smallWidth, smallHeight = inside(width, height)
 	}
+	canvas := image.NewPaletted(image.Rect(0, 0, smallWidth, smallHeight), palette)
+	background := uint8(palette.Index(color.Black))
 	area := frame.Bounds()
-	for y := area.Min.Y; y < area.Max.Y; y++ {
-		for x := area.Min.X; x < area.Max.X; x++ {
-			canvas.SetColorIndex(x, y, frame.ColorIndexAt(x, y))
+	for y := range smallHeight {
+		for x := range smallWidth {
+			index := background
+			if at := image.Pt(sample(x, width, smallWidth), sample(y, height, smallHeight)); at.In(area) {
+				index = frame.ColorIndexAt(at.X, at.Y)
+			}
+			canvas.SetColorIndex(x, y, index)
 		}
 	}
 	var out bytes.Buffer

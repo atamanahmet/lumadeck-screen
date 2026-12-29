@@ -13,9 +13,13 @@ import (
 const (
 	// MaxBytes is the largest accepted file.
 	MaxBytes  = 4 << 20
-	maxSide   = 240
-	maxFrames = 200
+	panelSide = 240
+	maxSide   = 480
 	minDelay  = 66 * time.Millisecond
+	// maxDecoded bounds the memory of the decoded frames.
+	maxDecoded = 32 << 20
+	// frameCost is counted for each frame on top of its pixels, for its palette and headers.
+	frameCost = 8 << 10
 
 	extension   = 0x21
 	imageBlock  = 0x2C
@@ -49,7 +53,7 @@ func Inspect(data []byte) (Info, error) {
 		return Info{}, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	if config.Width < 1 || config.Height < 1 || config.Width > maxSide || config.Height > maxSide {
-		return Info{}, fmt.Errorf("%w: size must be 1x1 to 240x240", ErrInvalid)
+		return Info{}, fmt.Errorf("%w: size must be 1x1 to 480x480", ErrInvalid)
 	}
 	b := &blocks{data: data}
 	header, ok := b.next(13)
@@ -58,6 +62,7 @@ func Inspect(data []byte) (Info, error) {
 	}
 	var info Info
 	delay := time.Duration(0)
+	decoded := 0
 	for {
 		kind, ok := b.next(1)
 		if !ok {
@@ -85,12 +90,17 @@ func Inspect(data []byte) (Info, error) {
 			if _, ok := b.next(1); !ok || !b.skipData() {
 				return Info{}, fmt.Errorf("%w: cut off", ErrInvalid)
 			}
+			width, height := int(binary.LittleEndian.Uint16(descriptor[4:6])), int(binary.LittleEndian.Uint16(descriptor[6:8]))
+			if width > maxSide || height > maxSide {
+				return Info{}, fmt.Errorf("%w: frame is larger than 480x480", ErrInvalid)
+			}
+			decoded += width*height + frameCost
+			if decoded > maxDecoded {
+				return Info{}, fmt.Errorf("%w: frames take more than %d MiB", ErrInvalid, maxDecoded>>20)
+			}
 			info.Frames++
 			info.Duration += max(delay, minDelay)
 			delay = 0
-			if info.Frames > maxFrames {
-				return Info{}, fmt.Errorf("%w: more than %d frames", ErrInvalid, maxFrames)
-			}
 		default:
 			return Info{}, fmt.Errorf("%w: unknown block", ErrInvalid)
 		}

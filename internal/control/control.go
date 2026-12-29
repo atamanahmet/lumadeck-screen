@@ -112,10 +112,11 @@ type ScreenState struct {
 
 // Picture is the picture settings on the wire.
 type Picture struct {
-	Brightness int `json:"brightness"`
-	Contrast   int `json:"contrast"`
-	Gamma      int `json:"gamma"`
-	Saturation int `json:"saturation"`
+	Brightness int        `json:"brightness"`
+	Contrast   int        `json:"contrast"`
+	Gamma      int        `json:"gamma"`
+	Saturation int        `json:"saturation"`
+	Fit        domain.Fit `json:"fit,omitempty"`
 }
 
 // State converts a screen state to its wire form.

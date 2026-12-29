@@ -32,10 +32,11 @@ type arguments struct {
 	Offset int64       `json:"offset"`
 	Data   []byte      `json:"data"`
 
-	Brightness *int `json:"brightness"`
-	Contrast   *int `json:"contrast"`
-	Gamma      *int `json:"gamma"`
-	Saturation *int `json:"saturation"`
+	Brightness *int        `json:"brightness"`
+	Contrast   *int        `json:"contrast"`
+	Gamma      *int        `json:"gamma"`
+	Saturation *int        `json:"saturation"`
+	Fit        *domain.Fit `json:"fit"`
 }
 
 // session is the state of one connection.
@@ -111,7 +112,7 @@ func (s *session) command(cmd string, args arguments) (any, error) {
 		}
 		return control.State(s.screen.State()), nil
 	case "screen.set_picture":
-		settings, ok := args.picture()
+		settings, ok := args.picture(s.screen.State().Picture.Fit)
 		if !ok {
 			return nil, errArguments
 		}
@@ -167,12 +168,16 @@ func (s *session) command(cmd string, args arguments) (any, error) {
 	return nil, errUnknown
 }
 
-// picture returns the settings when all four are given and in range.
-func (a arguments) picture() (domain.Picture, bool) {
+// picture returns the settings when the four colour values are given and all are valid.
+// Without fit the current one stays.
+func (a arguments) picture(fit domain.Fit) (domain.Picture, bool) {
 	if a.Brightness == nil || a.Contrast == nil || a.Gamma == nil || a.Saturation == nil {
 		return domain.Picture{}, false
 	}
-	settings := domain.Picture{Brightness: *a.Brightness, Contrast: *a.Contrast, Gamma: *a.Gamma, Saturation: *a.Saturation}
+	settings := domain.Picture{Brightness: *a.Brightness, Contrast: *a.Contrast, Gamma: *a.Gamma, Saturation: *a.Saturation, Fit: fit}
+	if a.Fit != nil {
+		settings.Fit = *a.Fit
+	}
 	return settings, settings.Valid()
 }
 

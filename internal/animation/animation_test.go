@@ -8,6 +8,8 @@ import (
 	"image/gif"
 	"testing"
 	"time"
+
+	"github.com/atamanahmet/lumadeck-screen/internal/domain"
 )
 
 var palette = color.Palette{color.Transparent, color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}}
@@ -40,20 +42,41 @@ func TestInspect_CountsFramesAndTime(t *testing.T) {
 	}
 }
 
+// repeated returns a file with the same frame many times.
+func repeated(t *testing.T, side, count int) []byte {
+	t.Helper()
+	frame := image.NewPaletted(image.Rect(0, 0, side, side), palette)
+	g := &gif.GIF{Config: image.Config{Width: side, Height: side, ColorModel: palette}}
+	for range count {
+		g.Image, g.Delay = append(g.Image, frame), append(g.Delay, 10)
+	}
+	var out bytes.Buffer
+	if err := gif.EncodeAll(&out, g); err != nil {
+		t.Fatal(err)
+	}
+	return out.Bytes()
+}
+
+func TestInspect_LimitsDecodedSize(t *testing.T) {
+	for _, test := range []struct{ side, most int }{{480, maxDecoded / (480*480 + frameCost)}, {1, maxDecoded / (1 + frameCost)}} {
+		if _, err := Inspect(repeated(t, test.side, test.most)); err != nil {
+			t.Errorf("%d frames of side %d: %v", test.most, test.side, err)
+		}
+		if _, err := Inspect(repeated(t, test.side, test.most+1)); !errors.Is(err, ErrInvalid) {
+			t.Errorf("%d frames of side %d = %v, want %v", test.most+1, test.side, err, ErrInvalid)
+		}
+	}
+}
+
 func TestInspect_RefusesBadFiles(t *testing.T) {
 	good := encode(t, 2, gif.DisposalNone, dot(0, 0, 1))
-	many := make([]*image.Paletted, maxFrames+1)
-	for i := range many {
-		many[i] = dot(0, 0, 1)
-	}
 	plainText := append(append([]byte{}, good[:len(good)-1]...), 0x21, 0x01, 0x00, 0x3B)
 	for name, data := range map[string][]byte{
-		"text":            []byte("hello"),
-		"cut off":         good[:len(good)-3],
-		"too wide":        encode(t, 241, gif.DisposalNone, dot(0, 0, 1)),
-		"too many frames": encode(t, 2, gif.DisposalNone, many...),
-		"plain text":      plainText,
-		"too large":       append(append([]byte{}, good...), make([]byte, MaxBytes)...),
+		"text":       []byte("hello"),
+		"cut off":    good[:len(good)-3],
+		"too wide":   encode(t, 481, gif.DisposalNone, dot(0, 0, 1)),
+		"plain text": plainText,
+		"too large":  append(append([]byte{}, good...), make([]byte, MaxBytes)...),
 	} {
 		if _, err := Inspect(data); !errors.Is(err, ErrInvalid) {
 			t.Errorf("Inspect(%s) = %v, want %v", name, err, ErrInvalid)
@@ -61,7 +84,8 @@ func TestInspect_RefusesBadFiles(t *testing.T) {
 	}
 }
 
-func TestPlayer_CentresDisposesAndLoops(t *testing.T) {
+// The 2x2 animation fills the panel, so each source pixel covers a quarter.
+func TestPlayer_ScalesDisposesAndLoops(t *testing.T) {
 	for _, test := range []struct {
 		disposal byte
 		kept     bool
@@ -84,6 +108,31 @@ func TestPlayer_CentresDisposesAndLoops(t *testing.T) {
 	}
 }
 
+// The source is 4x2 with red outer columns and green inner columns.
+func TestPlayer_FitsFillsAndStretches(t *testing.T) {
+	frame := image.NewPaletted(image.Rect(0, 0, 4, 2), palette)
+	copy(frame.Pix, []byte{1, 2, 2, 1, 1, 2, 2, 1})
+	player, err := Open(encode(t, 4, gif.DisposalNone, frame))
+	if err != nil {
+		t.Fatal(err)
+	}
+	player.Next()
+	red, green, none := color.RGBA{255, 0, 0, 255}, color.RGBA{0, 255, 0, 255}, color.RGBA{0, 0, 0, 255}
+	for _, test := range []struct {
+		fit         domain.Fit
+		top, middle color.RGBA
+	}{
+		{domain.FitInside, none, red},
+		{domain.FitFill, green, green},
+		{domain.FitStretch, red, red},
+	} {
+		picture := player.Fit(test.fit)
+		if top, middle := picture.RGBAAt(0, 0), picture.RGBAAt(0, 120); top != test.top || middle != test.middle {
+			t.Errorf("%s: top %v middle %v, want %v %v", test.fit, top, middle, test.top, test.middle)
+		}
+	}
+}
+
 func TestPlayer_OneFrameNeverChanges(t *testing.T) {
 	player, err := Open(encode(t, 2, gif.DisposalNone, dot(0, 0, 1)))
 	if err != nil {
@@ -101,7 +150,7 @@ func FuzzOpen(f *testing.F) {
 		if err != nil {
 			return
 		}
-		if got := len(player.source.Image); got > maxFrames {
+		if got := len(player.source.Image); got > maxDecoded/frameCost {
 			t.Fatalf("decoded %d frames", got)
 		}
 		for range 3 {

@@ -45,6 +45,7 @@ The config refuses pins used by the DAC (18 to 21), SPI (7 to 11), the serial po
 | `state_path` | `~/.local/share/lumadeck/screen-state.json` | keeps the mode and animation over a restart |
 | `animation_dir` | `~/.local/share/lumadeck/animations` | installed animations |
 | `font_path` | DejaVu Sans | a built-in font is used when the file is missing |
+| `music` | `~/Music` | music folder of the player, give a full path. `cover.jpg` or `cover.png` beside a FLAC file is shown, at most 2000x2000 |
 
 Run by hand, as the same user as `lumadeckd`:
 
@@ -73,13 +74,13 @@ A wrong config or a panel that cannot be driven cannot be shown on the screen. R
 
 ## Control
 
-Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). Animations are GIF files, installed over the same socket: at most 240x240, 4 MiB and 200 frames each, 100 files and 100 MiB in all.
+Clients switch the mode (`auto`, `now_playing`, `animation`, `off`) over the screen socket, see [the screen protocol](docs/screen-protocol.md). Animations are GIF files, installed over the same socket and scaled to the panel: at most 480x480 and 4 MiB each, decoded frames at most 32 MiB, 100 files and 100 MiB in all.
 
 From the Pi, with the service running:
 
     ~/lumadeck-screenctl status
     ~/lumadeck-screenctl mode auto
-    ~/lumadeck-screenctl picture gamma=130 saturation=120
+    ~/lumadeck-screenctl picture gamma=130 saturation=120 fit=fill
     ~/lumadeck-screenctl picture reset
     ~/lumadeck-screenctl anim add rain.gif
     ~/lumadeck-screenctl anim use rain

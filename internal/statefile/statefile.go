@@ -20,10 +20,11 @@ type state struct {
 }
 
 type picture struct {
-	Brightness int `json:"brightness"`
-	Contrast   int `json:"contrast"`
-	Gamma      int `json:"gamma"`
-	Saturation int `json:"saturation"`
+	Brightness int        `json:"brightness"`
+	Contrast   int        `json:"contrast"`
+	Gamma      int        `json:"gamma"`
+	Saturation int        `json:"saturation"`
+	Fit        domain.Fit `json:"fit"`
 }
 
 // Load returns the saved selection, an empty one with the default picture when nothing was saved.

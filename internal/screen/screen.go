@@ -36,6 +36,8 @@ type Backlight interface {
 // Frames gives the pictures of an animation. A zero time means the picture never changes.
 type Frames interface {
 	Next() (*image.RGBA, time.Duration)
+	// Fit changes the scaling and returns the current picture again.
+	Fit(domain.Fit) *image.RGBA
 }
 
 // Options are the parts of a screen. Backlight may be nil.
@@ -190,6 +192,7 @@ func (s *Screen) step() error {
 func (s *Screen) use(name string, frames Frames) {
 	s.name, s.frames, s.frame, s.delay = name, frames, nil, 0
 	if frames != nil {
+		frames.Fit(s.settings.Fit)
 		s.frame, s.delay = frames.Next()
 	}
 }
@@ -239,6 +242,9 @@ func (s *Screen) SetPicture(settings domain.Picture) error {
 	defer s.mu.Unlock()
 	if err := s.save(s.mode, s.name, settings); err != nil {
 		return err
+	}
+	if s.frames != nil && settings.Fit != s.settings.Fit {
+		s.frame = s.frames.Fit(settings.Fit)
 	}
 	s.settings = settings
 	return s.draw()

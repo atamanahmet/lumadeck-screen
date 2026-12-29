@@ -66,7 +66,15 @@ func TestScreen_ShowsByModeAndPlayer(t *testing.T) {
 	}
 }
 
-type frames struct{ served int }
+type frames struct {
+	served int
+	fit    domain.Fit
+}
+
+func (f *frames) Fit(fit domain.Fit) *image.RGBA {
+	f.fit = fit
+	return image.NewRGBA(image.Rect(0, 0, 1, 1))
+}
 
 func (f *frames) Next() (*image.RGBA, time.Duration) {
 	f.served++
@@ -164,7 +172,7 @@ func TestScreen_AppliesPictureExceptWhenOff(t *testing.T) {
 	}
 	changed, stop := s.Watch()
 	defer stop()
-	want := domain.Picture{Brightness: 80, Contrast: 120, Gamma: 130, Saturation: 90}
+	want := domain.Picture{Brightness: 80, Contrast: 120, Gamma: 130, Saturation: 90, Fit: domain.FitFill}
 	shows := f.shows
 	if err := s.SetPicture(want); err != nil {
 		t.Fatal(err)
@@ -177,6 +185,26 @@ func TestScreen_AppliesPictureExceptWhenOff(t *testing.T) {
 	}
 	if f.applied != domain.DefaultPicture() || s.State().Picture != want {
 		t.Errorf("off applied %+v, state %+v", f.applied, s.State().Picture)
+	}
+}
+
+func TestScreen_RefitsTheShownFrame(t *testing.T) {
+	source := &frames{}
+	s := build(&fake{}, false, domain.ModeAuto)
+	s.options.Load = func(string) (Frames, error) { return source, nil }
+	if err := s.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Select("rain"); err != nil || source.fit != domain.FitInside {
+		t.Fatalf("select used %q, %v", source.fit, err)
+	}
+	settings := domain.DefaultPicture()
+	settings.Fit = domain.FitStretch
+	if err := s.SetPicture(settings); err != nil {
+		t.Fatal(err)
+	}
+	if source.fit != domain.FitStretch || source.served != 1 {
+		t.Errorf("fit %q after %d frames, want stretch and 1", source.fit, source.served)
 	}
 }
 

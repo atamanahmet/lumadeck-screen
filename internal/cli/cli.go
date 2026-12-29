@@ -23,7 +23,7 @@ const usage = `usage: lumadeck-screenctl [-socket path] <command>
 
   status
   mode auto|now_playing|animation|off
-  picture [brightness=N] [contrast=N] [gamma=N] [saturation=N]
+  picture [brightness=N] [contrast=N] [gamma=N] [saturation=N] [fit=fit|fill|stretch]
   picture reset
   anim list
   anim add <file.gif> [name]
@@ -111,7 +111,7 @@ func status(c *client.Client, out io.Writer) error {
 	}
 	fmt.Fprintf(out, "mode:      %s\nshowing:   %s\nanimation: %s\nplayer:    %s\n", state.Mode, state.Showing, selected, state.Player)
 	p := state.Picture
-	fmt.Fprintf(out, "picture:   brightness=%d contrast=%d gamma=%d saturation=%d\n", p.Brightness, p.Contrast, p.Gamma, p.Saturation)
+	fmt.Fprintf(out, "picture:   brightness=%d contrast=%d gamma=%d saturation=%d fit=%s\n", p.Brightness, p.Contrast, p.Gamma, p.Saturation, p.Fit)
 	if state.Error != nil {
 		fmt.Fprintf(out, "error:     %s\n", state.Error.Message)
 	}
@@ -121,8 +121,16 @@ func status(c *client.Client, out io.Writer) error {
 // picture reads name=value pairs. Values not named stay as the screen has them.
 func picture(pairs []string) (command, error) {
 	changes := map[string]int{}
+	var fit domain.Fit
 	for _, pair := range pairs {
 		name, text, _ := strings.Cut(pair, "=")
+		if name == "fit" {
+			if text == "" || fit != "" {
+				return nil, errUsage
+			}
+			fit = domain.Fit(text)
+			continue
+		}
 		value, err := strconv.Atoi(text)
 		_, repeated := changes[name]
 		known := slices.Contains([]string{"brightness", "contrast", "gamma", "saturation"}, name)
@@ -146,6 +154,9 @@ func picture(pairs []string) (command, error) {
 			if value, ok := changes[name]; ok {
 				*field = value
 			}
+		}
+		if fit != "" {
+			settings.Fit = fit
 		}
 		return c.SetPicture(settings)
 	}, nil
